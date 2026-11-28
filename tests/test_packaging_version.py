@@ -71,6 +71,24 @@ class TestShellPackagingAndVersion(unittest.TestCase):
         self.assertIn("assets/logo.png", sysinfo_qml)
         self.assertNotIn("assets/logo.svg", sysinfo_qml)
 
+    def test_official_wallpaper_asset_and_qml_migration(self) -> None:
+        wall_jpeg = REPO_ROOT / "assets" / "wallpaper.jpeg"
+        wall_webp = REPO_ROOT / "assets" / "wallpaper.webp"
+        self.assertTrue(wall_jpeg.is_file(), "assets/wallpaper.jpeg must exist")
+        self.assertFalse(wall_webp.exists(), "legacy assets/wallpaper.webp must be removed")
+        # Verify JPEG signature
+        self.assertTrue(wall_jpeg.read_bytes().startswith(b"\xff\xd8\xff"))
+
+        wallpapers_qml = (REPO_ROOT / "services" / "Wallpapers.qml").read_text(encoding="utf-8")
+        self.assertIn("assets/wallpaper.jpeg", wallpapers_qml)
+        self.assertNotIn("assets/wallpaper.webp", wallpapers_qml)
+
+        select_qml = (
+            REPO_ROOT / "modules" / "nexus" / "pages" / "wallandstyle" / "WallpaperSelect.qml"
+        ).read_text(encoding="utf-8")
+        self.assertIn("assets/wallpaper.jpeg", select_qml)
+        self.assertNotIn("assets/wallpaper.webp", select_qml)
+
 
 if __name__ == "__main__":
     unittest.main()
