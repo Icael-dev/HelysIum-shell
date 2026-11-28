@@ -71,12 +71,29 @@ class TestRecorderServiceContract(unittest.TestCase):
 
     def test_record_card_usages_still_supported(self) -> None:
         card = RECORD_CARD_QML.read_text(encoding="utf-8")
+        self.assertNotIn("pidof", card)
+        self.assertNotIn("pkill", card)
+        for state_name in ("starting", "recording", "paused", "stopping", "error"):
+            self.assertIn(f'"{state_name}"', card)
+        self.assertIn("Recorder.state", card)
         self.assertIn("Recorder.running", card)
         self.assertIn("Recorder.paused", card)
+        self.assertIn("Recorder.busy", card)
         self.assertIn("Recorder.elapsed", card)
-        self.assertIn("Recorder.start(", card)
+        self.assertIn("Recorder.lastError", card)
+        self.assertIn("Recorder.start()", card)
+        self.assertIn('Recorder.start(["-r"])', card)
+        self.assertIn('Recorder.start(["-s"])', card)
+        self.assertIn('Recorder.start(["-sr"])', card)
         self.assertIn("Recorder.stop()", card)
         self.assertIn("Recorder.togglePause()", card)
+        self.assertIn("Recorder.refresh()", card)
+        self.assertIn("Recorder.clearError()", card)
+        self.assertIn("disabled: Recorder.running || Recorder.busy", card)
+        self.assertIn('disabled: Recorder.busy || Recorder.state === "stopping"', card)
+        # Ensure clearError() is only called on an explicit user click, never in Component.onCompleted or bindings
+        self.assertEqual(card.count("Recorder.clearError()"), 1)
+        self.assertIn("onClicked: Recorder.clearError()", card)
 
     def test_qmllint_syntax_clean(self) -> None:
         qmllint = (
@@ -86,17 +103,18 @@ class TestRecorderServiceContract(unittest.TestCase):
         )
         if not qmllint:
             self.skipTest("Qt6 qmllint not installed")
-        proc = subprocess.run(
-            [qmllint, str(RECORDER_QML)],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        combined = proc.stdout + "\n" + proc.stderr
-        self.assertNotIn("Syntax error", combined, combined)
-        self.assertNotIn("Unexpected token", combined, combined)
-        self.assertNotIn("Expected token", combined, combined)
-        self.assertNotIn("Error:", combined, combined)
+        for qml_file in (RECORDER_QML, RECORD_CARD_QML):
+            proc = subprocess.run(
+                [qmllint, str(qml_file)],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            combined = proc.stdout + "\n" + proc.stderr
+            self.assertNotIn("Syntax error", combined, combined)
+            self.assertNotIn("Unexpected token", combined, combined)
+            self.assertNotIn("Expected token", combined, combined)
+            self.assertNotIn("Error:", combined, combined)
 
 
 class TestRecorderCliProtocolAlignment(unittest.TestCase):

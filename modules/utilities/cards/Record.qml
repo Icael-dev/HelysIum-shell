@@ -15,7 +15,7 @@ StyledRect {
 
     required property var props
     required property ScreenState screenState
-    readonly property real nonAnimHeight: btnLayout.implicitHeight + listOrControls.implicitHeight + layout.spacing + layout.anchors.margins * 2
+    readonly property real nonAnimHeight: btnLayout.implicitHeight + (errorBanner.visible ? errorBanner.implicitHeight + layout.spacing : 0) + listOrControls.implicitHeight + layout.spacing + layout.anchors.margins * 2
 
     implicitHeight: layout.implicitHeight + layout.anchors.margins * 2
 
@@ -46,7 +46,7 @@ StyledRect {
                 }
 
                 radius: Tokens.rounding.full
-                color: Recorder.running ? Colours.palette.m3secondary : Colours.palette.m3secondaryContainer
+                color: Recorder.state === "error" ? Colours.palette.m3errorContainer : Recorder.running ? Colours.palette.m3secondary : Colours.palette.m3secondaryContainer
 
                 MaterialIcon {
                     id: icon
@@ -54,7 +54,7 @@ StyledRect {
                     anchors.centerIn: parent
                     anchors.verticalCenterOffset: 1
                     text: "screen_record"
-                    color: Recorder.running ? Colours.palette.m3onSecondary : Colours.palette.m3onSecondaryContainer
+                    color: Recorder.state === "error" ? Colours.palette.m3onErrorContainer : Recorder.running ? Colours.palette.m3onSecondary : Colours.palette.m3onSecondaryContainer
                     fontStyle: Tokens.font.icon.large
                 }
             }
@@ -72,8 +72,23 @@ StyledRect {
 
                 StyledText {
                     Layout.fillWidth: true
-                    text: Recorder.paused ? Tr.trCtx("Paused", "recorder state") : Recorder.running ? Tr.trCtx("Running...", "recorder state") : Tr.trCtx("Ready", "recorder state")
-                    color: Colours.palette.m3onSurfaceVariant
+                    text: {
+                        switch (Recorder.state) {
+                        case "starting":
+                            return Tr.trCtx("Starting...", "recorder state");
+                        case "recording":
+                            return Tr.trCtx("Running...", "recorder state");
+                        case "paused":
+                            return Tr.trCtx("Paused", "recorder state");
+                        case "stopping":
+                            return Tr.trCtx("Stopping...", "recorder state");
+                        case "error":
+                            return Tr.trCtx("Error", "recorder state");
+                        default:
+                            return Tr.trCtx("Ready", "recorder state");
+                        }
+                    }
+                    color: Recorder.state === "error" ? Colours.palette.m3error : Colours.palette.m3onSurfaceVariant
                     font: Tokens.font.body.small
                     elide: Text.ElideRight
                     animate: true
@@ -81,7 +96,7 @@ StyledRect {
             }
 
             SplitButton {
-                disabled: Recorder.running
+                disabled: Recorder.running || Recorder.busy
 
                 active: menuItems.find(m => root.props.recordingMode === m.icon + m.text) ?? menuItems[0]
                 menu.onItemSelected: item => root.props.recordingMode = item.icon + item.text
@@ -115,15 +130,75 @@ StyledRect {
             }
         }
 
+        StyledRect {
+            id: errorBanner
+
+            Layout.fillWidth: true
+            implicitHeight: errorRow.implicitHeight + Tokens.padding.small * 2
+            visible: Recorder.state === "error" || Recorder.lastError.length > 0
+            radius: Tokens.rounding.normal
+            color: Colours.palette.m3errorContainer
+
+            RowLayout {
+                id: errorRow
+
+                anchors.fill: parent
+                anchors.margins: Tokens.padding.small
+                spacing: Tokens.spacing.small
+
+                MaterialIcon {
+                    text: "error"
+                    color: Colours.palette.m3onErrorContainer
+                    fontStyle: Tokens.font.icon.medium
+                }
+
+                StyledText {
+                    Layout.fillWidth: true
+                    text: Recorder.lastError.length > 0 ? Recorder.lastError : Tr.tr("Recording error")
+                    color: Colours.palette.m3onErrorContainer
+                    font: Tokens.font.body.small
+                    wrapMode: Text.Wrap
+                    maximumLineCount: 3
+                    elide: Text.ElideRight
+                }
+
+                IconButton {
+                    isRound: true
+                    icon: "refresh"
+                    disabled: Recorder.busy
+                    type: IconButton.Text
+                    inactiveOnColour: Colours.palette.m3onErrorContainer
+                    font: Tokens.font.icon.small
+                    onClicked: Recorder.refresh()
+                }
+
+                IconButton {
+                    isRound: true
+                    icon: "close"
+                    disabled: Recorder.busy
+                    type: IconButton.Text
+                    inactiveOnColour: Colours.palette.m3onErrorContainer
+                    font: Tokens.font.icon.small
+                    onClicked: Recorder.clearError()
+                }
+            }
+        }
+
         Loader {
             id: listOrControls
 
-            property bool running: Recorder.running
+            property string viewMode: {
+                if (Recorder.state === "recording" || Recorder.state === "paused" || Recorder.state === "stopping")
+                    return "controls";
+                if (Recorder.state === "starting")
+                    return "starting";
+                return "list";
+            }
 
             asynchronous: true
             Layout.fillWidth: true
             Layout.preferredHeight: implicitHeight
-            sourceComponent: running ? recordingControls : recordingList
+            sourceComponent: viewMode === "controls" ? recordingControls : viewMode === "starting" ? startingControls : recordingList
             clip: Layout.preferredHeight < implicitHeight
 
             Behavior on Layout.preferredHeight {
@@ -134,7 +209,7 @@ StyledRect {
                 Anim {}
             }
 
-            Behavior on running {
+            Behavior on viewMode {
                 SequentialAnimation {
                     Anim {
                         target: listOrControls
@@ -181,6 +256,39 @@ StyledRect {
     }
 
     Component {
+        id: startingControls
+
+        RowLayout {
+            spacing: Tokens.spacing.medium
+
+            StyledRect {
+                radius: Tokens.rounding.full
+                color: Colours.palette.m3secondaryContainer
+
+                implicitWidth: startingBadge.implicitWidth + Tokens.padding.medium * 2
+                implicitHeight: startingBadge.implicitHeight + Tokens.padding.large
+
+                StyledText {
+                    id: startingBadge
+
+                    anchors.centerIn: parent
+                    text: Tr.trCtx("STARTING", "recording status")
+                    color: Colours.palette.m3onSecondaryContainer
+                    font: Tokens.font.mono.small
+                }
+            }
+
+            StyledText {
+                Layout.fillWidth: true
+                text: Tr.tr("Starting recording...")
+                color: Colours.palette.m3onSurfaceVariant
+                font: Tokens.font.body.medium
+                elide: Text.ElideRight
+            }
+        }
+    }
+
+    Component {
         id: recordingControls
 
         RowLayout {
@@ -188,7 +296,7 @@ StyledRect {
 
             StyledRect {
                 radius: Tokens.rounding.full
-                color: Recorder.paused ? Colours.palette.m3tertiary : Colours.palette.m3error
+                color: Recorder.state === "stopping" ? Colours.palette.m3surfaceVariant : Recorder.paused ? Colours.palette.m3tertiary : Colours.palette.m3error
 
                 implicitWidth: recText.implicitWidth + Tokens.padding.medium * 2
                 implicitHeight: recText.implicitHeight + Tokens.padding.large
@@ -198,8 +306,8 @@ StyledRect {
 
                     anchors.centerIn: parent
                     animate: true
-                    text: Recorder.paused ? Tr.trCtx("PAUSED", "recording status") : Tr.trCtx("REC", "recording status")
-                    color: Recorder.paused ? Colours.palette.m3onTertiary : Colours.palette.m3onError
+                    text: Recorder.state === "stopping" ? Tr.trCtx("STOPPING", "recording status") : Recorder.paused ? Tr.trCtx("PAUSED", "recording status") : Tr.trCtx("REC", "recording status")
+                    color: Recorder.state === "stopping" ? Colours.palette.m3onSurfaceVariant : Recorder.paused ? Colours.palette.m3onTertiary : Colours.palette.m3onError
                     font: Tokens.font.mono.small
                 }
 
@@ -208,7 +316,7 @@ StyledRect {
                 }
 
                 SequentialAnimation on opacity {
-                    running: !Recorder.paused
+                    running: Recorder.state === "recording"
                     alwaysRunToEnd: true
                     loops: Animation.Infinite
 
@@ -230,6 +338,9 @@ StyledRect {
             StyledText {
                 Layout.fillWidth: true
                 text: {
+                    if (Recorder.state === "stopping")
+                        return Tr.tr("Stopping recording...");
+
                     const elapsed = Recorder.elapsed;
 
                     const hours = Math.floor(elapsed / 3600);
@@ -259,6 +370,7 @@ StyledRect {
                     icon: Recorder.paused ? "play_arrow" : "pause"
                     isToggle: true
                     checked: Recorder.paused
+                    disabled: Recorder.busy || Recorder.state === "stopping"
                     type: IconButton.Tonal
                     font: Tokens.font.icon.medium
                     onClicked: {
@@ -279,6 +391,7 @@ StyledRect {
                     shapeMorph: true
                     isRound: true
                     icon: "stop"
+                    disabled: Recorder.busy || Recorder.state === "stopping"
                     inactiveColour: Colours.palette.m3error
                     inactiveOnColour: Colours.palette.m3onError
                     font: Tokens.font.icon.medium
