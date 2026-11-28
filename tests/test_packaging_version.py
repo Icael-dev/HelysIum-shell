@@ -55,6 +55,22 @@ class TestShellPackagingAndVersion(unittest.TestCase):
         pyc_files = [p for p in tracked if p.endswith((".pyc", ".pyo")) or "__pycache__/" in p]
         self.assertEqual(pyc_files, [])
 
+    def test_official_logo_asset_and_qml_migration(self) -> None:
+        logo_png = REPO_ROOT / "assets" / "logo.png"
+        logo_svg = REPO_ROOT / "assets" / "logo.svg"
+        self.assertTrue(logo_png.is_file(), "assets/logo.png must exist")
+        self.assertFalse(logo_svg.exists(), "legacy assets/logo.svg must be removed")
+        # Verify PNG signature
+        self.assertTrue(logo_png.read_bytes().startswith(b"\x89PNG\r\n\x1a\n"))
+
+        logo_qml = (REPO_ROOT / "components" / "Logo.qml").read_text(encoding="utf-8")
+        self.assertIn("assets/logo.png", logo_qml)
+        self.assertNotIn("PathSvg", logo_qml)
+
+        sysinfo_qml = (REPO_ROOT / "utils" / "SysInfo.qml").read_text(encoding="utf-8")
+        self.assertIn("assets/logo.png", sysinfo_qml)
+        self.assertNotIn("assets/logo.svg", sysinfo_qml)
+
 
 if __name__ == "__main__":
     unittest.main()
