@@ -21,6 +21,7 @@ https://github.com/user-attachments/assets/0840f496-575c-4ca6-83a8-87bb01a85c5f
 > [!NOTE]
 > This repo is for HelysIum's desktop shell only. If you want installation instructions
 > for the entire dotfiles (which include this shell), head to [the main repo][dots-repo] instead.
+> The officially supported installation platform is **Arch Linux** (via `./install.sh` and `packaging/arch/PKGBUILD`).
 
 ### Arch Linux
 
@@ -62,36 +63,6 @@ Once published on the AUR as `helysium-shell`, you can install it with an AUR he
 yay -S helysium-shell
 # or: paru -S helysium-shell
 ```
-
-### Nix
-
-You can run the shell directly via `nix run`:
-
-```sh
-nix run github:Icael-dev/HelysIum-shell#with-cli
-```
-
-Or add it to your system configuration:
-
-```nix
-{
-  inputs = {
-    nixpkgs.url = "github:nixos/nixpkgs/nixos-unstable";
-
-    helysium-shell = {
-      url = "github:Icael-dev/HelysIum-shell";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
-  };
-}
-```
-
-For full functionality, use `helysium-shell.packages.<system>.with-cli`, which can be added to your
-`environment.systemPackages`, `users.users.<username>.packages`, `home.packages` if using home-manager,
-or a devshell. The `default` package does not include the CLI.
-You can then run the shell with `helysium-shell`.
-
-For home-manager, you can also use HelysIum's Home Manager module (explained in [the configuration section](#home-manager-module)), which installs and configures the shell and CLI.
 
 ### Manual installation
 
@@ -1022,42 +993,6 @@ token values to produce the final computed values.
 
 Per-monitor token overrides are also available at
 `~/.config/helysium/monitors/<monitor_name>/shell-tokens.json`.
-
-### Home Manager Module
-
-For NixOS users, a Home Manager module is also available.
-
-<details><summary><code>home.nix</code></summary>
-
-```nix
-programs.helysium = {
-  enable = true;
-  systemd = {
-    enable = false; # if you prefer starting from your compositor
-    target = "graphical-session.target";
-    environment = [];
-  };
-  settings = {
-    bar.statusIcons = [
-      { id = "lockStatus"; enabled = true; }
-      { id = "network"; enabled = true; }
-      { id = "bluetooth"; enabled = true; }
-      { id = "battery"; enabled = false; }
-    ];
-    paths.wallpaperDir = "~/Images";
-  };
-  cli = {
-    enable = true; # Also add helysium-cli to path
-    settings = {
-      theme.enableGtk = false;
-    };
-  };
-};
-```
-
-The module automatically adds the shell to the path with **full functionality**. The CLI is not required; however, you can enable and configure it.
-
-</details>
 
 ## FAQ
 
