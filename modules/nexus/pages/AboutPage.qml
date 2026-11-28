@@ -18,6 +18,17 @@ PageBase {
     property string quickshellVersion
     property string cliVersion
 
+    function parseCliVersion(rawText: string): string {
+        const text = (rawText || "").trim();
+        if (!text)
+            return "";
+        const direct = text.match(/HelysIum-cli:\s*v?(\d+(?:\.\d+)*)/i);
+        if (direct)
+            return direct[1];
+        const pkg = text.match(/helysium-cli\S*\s+(\d+(?:\.\d+)*)/i);
+        return pkg ? pkg[1] : "";
+    }
+
     title: Tr.tr("About")
 
     ColumnLayout {
@@ -35,16 +46,13 @@ PageBase {
             }
         }
 
-        // Parsed from the helysium CLI's package listing; the sh wrapper avoids a
-        // warning when the (optional) CLI isn't installed
+        // Parsed from `helysium --version`; the sh wrapper avoids a warning when
+        // the CLI isn't installed or fails to launch
         Process {
             running: true
             command: ["sh", "-c", "helysium --version 2>/dev/null"]
             stdout: StdioCollector {
-                onStreamFinished: {
-                    const m = text.match(/helysium-cli\S*\s+(\d+(?:\.\d+)*)/);
-                    root.cliVersion = m ? m[1] : "";
-                }
+                onStreamFinished: root.cliVersion = root.parseCliVersion(text)
             }
         }
 

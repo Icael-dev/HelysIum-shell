@@ -26,7 +26,8 @@ StyledRect {
             if (!item.enabled || seenIds.has(item.id))
                 return false;
 
-            // TODO: hide wallpaper playing toggle if wallpaper is live
+            if (item.id === "wallpaperPlaying" && !root.isLiveWallpaper(Wallpapers.current))
+                return false;
 
             if (item.id === "vpn")
                 return GlobalConfig.utilities.vpn.selectedProvider.length > 0;
@@ -37,6 +38,13 @@ StyledRect {
     }
     readonly property int splitIndex: Math.ceil(quickToggles.length / 2)
     readonly property bool needExtraRow: quickToggles.length > 6
+
+    function isLiveWallpaper(path: string): bool {
+        if (!path)
+            return false;
+        const clean = path.split("?")[0].split("#")[0].toLowerCase();
+        return /\.(mp4|mkv|webm|mov|avi|m4v|ogv|gif)$/.test(clean);
+    }
 
     implicitHeight: layout.implicitHeight + Tokens.padding.extraLargeIncreased
 
