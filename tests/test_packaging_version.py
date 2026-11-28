@@ -37,22 +37,47 @@ class TestShellPackagingAndVersion(unittest.TestCase):
                 cwd=PKGBUILD_PATH.parent,
                 text=True,
             )
+            archs = re.findall(r"^\tarch = (.+)$", srcinfo, re.M)
+            self.assertEqual(archs, ["x86_64"])
             deps = set(re.findall(r"^\tdepends = (.+)$", srcinfo, re.M))
             makedeps = set(re.findall(r"^\tmakedepends = (.+)$", srcinfo, re.M))
             optdeps = re.findall(r"^\toptdepends = (.+)$", srcinfo, re.M)
-            self.assertIn("lm_sensors", deps)
-            self.assertIn("qt6-imageformats", deps)
-            self.assertIn("qt6-wayland", deps)
-            self.assertIn("quickshell-git", deps)
-            self.assertIn("qt6-m3shapes-git", deps)
-            self.assertIn("libcava", deps)
-            self.assertIn("ttf-material-symbols-variable", deps)
-            self.assertIn("ttf-cascadia-code-nerd", deps)
+            for required_dep in (
+                "aubio",
+                "bluez",
+                "brightnessctl",
+                "ddcutil",
+                "gpu-screen-recorder",
+                "helysium-cli",
+                "libcava",
+                "libnotify",
+                "libqalculate",
+                "libxml2",
+                "lm_sensors",
+                "networkmanager",
+                "pipewire",
+                "power-profiles-daemon",
+                "qt6-base",
+                "qt6-declarative",
+                "qt6-imageformats",
+                "qt6-m3shapes-git",
+                "qt6-multimedia",
+                "qt6-wayland",
+                "quickshell-git",
+                "slurp",
+                "swappy",
+                "ttf-cascadia-code-nerd",
+                "ttf-material-symbols-variable",
+                "upower",
+                "wl-clipboard",
+            ):
+                self.assertIn(required_dep, deps)
             self.assertIn("qt6-shadertools", makedeps)
             self.assertNotIn("qt6-shadertools", deps)
-            self.assertTrue(any(o.startswith("libnotify:") for o in optdeps))
-            self.assertTrue(any(o.startswith("libxml2:") for o in optdeps))
+            self.assertTrue(any(o.startswith("hyprland:") for o in optdeps))
             self.assertTrue(any(o.startswith("ttf-rubik-vf:") for o in optdeps))
+            for promoted in ("helysium-cli", "libnotify", "libxml2", "brightnessctl", "ddcutil", "networkmanager", "power-profiles-daemon", "swappy", "wl-clipboard"):
+                self.assertFalse(any(o.startswith(f"{promoted}:") for o in optdeps), f"{promoted} should not remain in optdepends")
             self.assertIn(f"\tpkgver = {VERSION_PATH.read_text(encoding='utf-8').strip()}", srcinfo)
 
     def test_no_python_bytecode_tracked_in_git(self) -> None:

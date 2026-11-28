@@ -1,21 +1,30 @@
 # Maintainer: HelysIum (Icael-dev)
 # Local source Arch Linux PKGBUILD for HelysIum-shell (bootstrap step 2).
-# Builds directly from the local HelysIum-shell repository checkout without
-# requiring HelysIum-lib, helysium-cli, or a published AUR package.
+# Builds directly from the local HelysIum-shell repository checkout after
+# installing helysium-cli (bootstrap step 1).
 
 pkgname=helysium-shell
 pkgver=0.1.1
 pkgrel=1
 pkgdesc='Quickshell-based desktop shell for HelysIum'
-arch=('x86_64' 'aarch64')
+arch=('x86_64')
 url='https://github.com/Icael-dev/HelysIum-shell'
 license=('GPL-3.0-only')
 depends=(
     'aubio'
+    'bluez'
+    'brightnessctl'
+    'ddcutil'
+    'gpu-screen-recorder'
+    'helysium-cli'
     'libcava'
+    'libnotify'
     'libqalculate'
+    'libxml2'
     'lm_sensors'
+    'networkmanager'
     'pipewire'
+    'power-profiles-daemon'
     'qt6-base'
     'qt6-declarative'
     'qt6-imageformats'
@@ -23,8 +32,12 @@ depends=(
     'qt6-multimedia'
     'qt6-wayland'
     'quickshell-git'
+    'slurp'
+    'swappy'
     'ttf-cascadia-code-nerd'
     'ttf-material-symbols-variable'
+    'upower'
+    'wl-clipboard'
 )
 makedepends=(
     'cmake>=3.19'
@@ -34,16 +47,7 @@ makedepends=(
     'qt6-shadertools'
 )
 optdepends=(
-    'helysium-cli: CLI integration for scheme, wallpaper, and shell control'
     'hyprland: recommended Wayland compositor (>= 0.57 for native Lua config)'
-    'brightnessctl: laptop backlight brightness control'
-    'ddcutil: external monitor DDC/CI brightness control'
-    'libnotify: desktop notifications from shell actions (notify-send)'
-    'libxml2: XKB keyboard layout list parsing (xmllint)'
-    'networkmanager: Wi-Fi and VPN control via nmcli'
-    'power-profiles-daemon: power profile switching'
-    'swappy: screenshot annotation from area picker'
-    'wl-clipboard: copy screenshots to clipboard from area picker'
     'ttf-rubik-vf: Rubik font used for clock and workspaces'
 )
 provides=('helysium-shell')
