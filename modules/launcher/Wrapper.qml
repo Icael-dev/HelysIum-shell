@@ -15,15 +15,19 @@ Item {
 
     readonly property bool shouldBeActive: screenState.launcher && Config.launcher.enabled
 
-    readonly property real maxHeight: {
-        let max = screen.height - Config.border.thickness * 2 + Tokens.padding.extraLarge;
-        if (screenState.dashboard)
-            max -= panels.dashboard.nonAnimHeight;
-        return Math.max(1, max);
-    }
+    readonly property real maxHeight: computeMaxHeight(screen.height, Config.border.thickness, screenState.dashboard, panels.dashboard.nonAnimHeight)
     readonly property real maxWidth: Math.max(1, Math.floor(screen.width * 0.9))
 
     property real offsetScale: shouldBeActive ? 0 : 1
+
+    function computeMaxHeight(screenHeight: real, borderThickness: real, dashboardOpen: bool, dashboardHeight: real): real {
+        const safeH = Math.max(1, screenHeight);
+        const upperBound = Math.max(1, safeH - Math.max(0, borderThickness) * 2);
+        let max = upperBound;
+        if (dashboardOpen)
+            max -= Math.max(0, dashboardHeight);
+        return Math.max(1, Math.min(max, upperBound));
+    }
 
     onShouldBeActiveChanged: {
         if (shouldBeActive)

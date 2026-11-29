@@ -18,6 +18,11 @@ NOTIFS_CONTENT_QML = REPO_ROOT / "modules" / "notifications" / "Content.qml"
 LAUNCHER_WRAPPER_QML = REPO_ROOT / "modules" / "launcher" / "Wrapper.qml"
 LAUNCHER_CONTENT_QML = REPO_ROOT / "modules" / "launcher" / "Content.qml"
 LAUNCHER_LIST_QML = REPO_ROOT / "modules" / "launcher" / "ContentList.qml"
+LAUNCHER_APPLIST_QML = REPO_ROOT / "modules" / "launcher" / "AppList.qml"
+LAUNCHER_WALLLIST_QML = REPO_ROOT / "modules" / "launcher" / "WallpaperList.qml"
+LAUNCHER_APPITEM_QML = REPO_ROOT / "modules" / "launcher" / "items" / "AppItem.qml"
+LAUNCHER_ACTIONITEM_QML = REPO_ROOT / "modules" / "launcher" / "items" / "ActionItem.qml"
+LAUNCHER_WALLITEM_QML = REPO_ROOT / "modules" / "launcher" / "items" / "WallpaperItem.qml"
 LOCK_SURFACE_QML = REPO_ROOT / "modules" / "lock" / "LockSurface.qml"
 LOCK_CONTENT_QML = REPO_ROOT / "modules" / "lock" / "Content.qml"
 LOCK_CENTER_QML = REPO_ROOT / "modules" / "lock" / "Center.qml"
@@ -172,16 +177,32 @@ console.log(JSON.stringify({{
         wrapper = LAUNCHER_WRAPPER_QML.read_text(encoding="utf-8")
         content = LAUNCHER_CONTENT_QML.read_text(encoding="utf-8")
         clist = LAUNCHER_LIST_QML.read_text(encoding="utf-8")
-        self.assertIn("return Math.max(1, max);", wrapper)
+        app_item = LAUNCHER_APPITEM_QML.read_text(encoding="utf-8")
+        action_item = LAUNCHER_ACTIONITEM_QML.read_text(encoding="utf-8")
+        wall_item = LAUNCHER_WALLITEM_QML.read_text(encoding="utf-8")
+
+        self.assertIn("computeMaxHeight(", wrapper)
         self.assertIn("maxWidth: root.maxWidth", wrapper)
         self.assertIn("Math.max(1, root.maxHeight - search.implicitHeight - root.padding * 3)", content)
         self.assertIn("Math.min(root.maxHeight, root.Tokens.sizes.launcher.wallpaperHeight)", clist)
+        # Verify AppItem and ActionItem elide titles and clamp widths cleanly
+        self.assertEqual(app_item.count("elide: Text.ElideRight"), 2)
+        self.assertEqual(action_item.count("elide: Text.ElideRight"), 2)
+        self.assertIn("Math.max(0, parent.width)", app_item)
+        self.assertIn("Math.max(0, parent.width)", action_item)
+        self.assertIn("Math.max(0, image.width - Tokens.padding.medium * 2)", wall_item)
 
         if not shutil.which("node"):
             self.skipTest("node not installed")
-        fn_js = _extract_qml_function(clist, "computeLauncherWidth")
+        fn_width = _extract_qml_function(clist, "computeLauncherWidth")
+        fn_maxh = _extract_qml_function(wrapper, "computeMaxHeight")
+        fn_applist = _extract_qml_function(LAUNCHER_APPLIST_QML.read_text(encoding="utf-8"), "computeListHeight")
+        fn_wall = _extract_qml_function(LAUNCHER_WALLLIST_QML.read_text(encoding="utf-8"), "computeWallpaperLayout")
         script = f"""
-{fn_js}
+{fn_width}
+{fn_maxh}
+{fn_applist}
+{fn_wall}
 const avail = w => Math.max(1, Math.floor(w * 0.9) - 32);
 console.log(JSON.stringify({{
     apps_1920: computeLauncherWidth(600, avail(1920)),
@@ -192,6 +213,20 @@ console.log(JSON.stringify({{
     apps_600: computeLauncherWidth(600, avail(600)),
     wall_1920: computeLauncherWidth(720, avail(1920)),
     wall_600: computeLauncherWidth(720, avail(600)),
+    maxh_1080: computeMaxHeight(1080, 10, false, 0),
+    maxh_1080_dash: computeMaxHeight(1080, 10, true, 360),
+    maxh_240: computeMaxHeight(240, 10, false, 0),
+    maxh_240_dash: computeMaxHeight(240, 10, true, 360),
+    applist_empty: computeListHeight(57, 8, 8, 0),
+    applist_one: computeListHeight(57, 8, 8, 1),
+    applist_five: computeListHeight(57, 8, 8, 5),
+    wall_layout_1920: computeWallpaperLayout(1920, avail(1920), 200, 280, 200, 12, 16, 4, 20, 40, 0, 28, 5, 10),
+    wall_layout_600: computeWallpaperLayout(600, avail(600), 200, 280, 200, 12, 16, 4, 20, 40, 0, 28, 5, 10),
+    wall_layout_600_dash: computeWallpaperLayout(600, avail(600), 120, 280, 200, 12, 16, 4, 20, 40, 0, 28, 5, 10),
+    wall_layout_600_sidebar: computeWallpaperLayout(600, avail(600), 200, 280, 200, 12, 16, 4, 20, 40, 420, 28, 5, 10),
+    wall_layout_320: computeWallpaperLayout(320, avail(320), 152, 280, 200, 12, 16, 4, 20, 40, 0, 28, 5, 10),
+    wall_layout_empty: computeWallpaperLayout(1920, avail(1920), 200, 280, 200, 12, 16, 4, 20, 40, 0, 28, 5, 0),
+    wall_layout_zero_screen: computeWallpaperLayout(0, 0, 0, 280, 200, 12, 16, 4, 20, 40, 0, 28, 5, 10),
 }}));
 """
         proc = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=False)
@@ -200,9 +235,50 @@ console.log(JSON.stringify({{
         for k in ("apps_1920", "apps_1536", "apps_1366", "apps_1280", "apps_1080"):
             self.assertEqual(res[k], 600, k)
         self.assertEqual(res["wall_1920"], 720)
-        # On 600x500, avail(600) = 540 - 32 = 508 <= 600 (no overflow!)
         self.assertEqual(res["apps_600"], 508)
         self.assertEqual(res["wall_600"], 508)
+
+        # Wrapper maxHeight never exceeds screen.height - border*2 and stays >= 1
+        self.assertEqual(res["maxh_1080"], 1060)
+        self.assertEqual(res["maxh_1080_dash"], 700)
+        self.assertEqual(res["maxh_240"], 220)
+        self.assertLessEqual(res["maxh_240"], 240)
+        self.assertEqual(res["maxh_240_dash"], 1)
+
+        # AppList implicitHeight is 0 when empty (never negative) and exact when non-empty
+        self.assertEqual(res["applist_empty"], 0)
+        self.assertEqual(res["applist_one"], 57)
+        self.assertEqual(res["applist_five"], 57 * 5 + 8 * 4)
+
+        # Wallpaper layout: 1920x1080 preserves 280px & 5 items; 600x500 (with/without sidebar) & 320x240 show >= 1 item
+        self.assertEqual(res["wall_layout_1920"]["numItems"], 5)
+        self.assertEqual(res["wall_layout_1920"]["cardImageWidth"], 280)
+        self.assertEqual(res["wall_layout_600"]["numItems"], 1)
+        # 600x500 with Dashboard reducing available wallpaper height to 120px:
+        # card shrinks proportionally to 120x68 (68 + 52 chrome = 120 <= 120) preserving 16:9
+        self.assertEqual(res["wall_layout_600_dash"]["numItems"], 3)
+        self.assertEqual(res["wall_layout_600_dash"]["cardImageWidth"], 120)
+        self.assertEqual(res["wall_layout_600_dash"]["cardImageHeight"], 68)
+        self.assertLessEqual(res["wall_layout_600_dash"]["cardImageHeight"] + 52, 120)
+        self.assertAlmostEqual(
+            res["wall_layout_600_dash"]["cardImageWidth"] / res["wall_layout_600_dash"]["cardImageHeight"],
+            16.0 / 9.0,
+            delta=0.05,
+        )
+        self.assertEqual(res["wall_layout_600_sidebar"]["numItems"], 1)
+        self.assertGreater(res["wall_layout_600_sidebar"]["cardImageWidth"], 0)
+        self.assertEqual(res["wall_layout_320"]["numItems"], 1)
+        self.assertGreater(res["wall_layout_320"]["cardImageWidth"], 0)
+        self.assertLessEqual(res["wall_layout_320"]["cardImageWidth"], 256 - 24)
+        self.assertGreater(res["wall_layout_320"]["cardImageHeight"], 0)
+        self.assertAlmostEqual(
+            res["wall_layout_320"]["cardImageWidth"] / res["wall_layout_320"]["cardImageHeight"],
+            16.0 / 9.0,
+            delta=0.05,
+        )
+        # Empty count or zero screen never forces an item
+        self.assertEqual(res["wall_layout_empty"]["numItems"], 0)
+        self.assertEqual(res["wall_layout_zero_screen"]["numItems"], 0)
 
     def test_lock_screen_surface_center_and_weather_scenarios(self) -> None:
         if not shutil.which("node"):

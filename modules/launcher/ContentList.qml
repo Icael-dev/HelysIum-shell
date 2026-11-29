@@ -115,6 +115,8 @@ Item {
             screenState: root.screenState
             panels: root.panels
             content: root.content
+            maxWidth: root.maxWidth
+            maxHeight: root.maxHeight
         }
     }
 

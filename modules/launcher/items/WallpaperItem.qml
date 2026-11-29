@@ -12,6 +12,8 @@ Item {
 
     required property FileSystemEntry modelData
     required property ScreenState screenState
+    property real imageWidth: Tokens.sizes.launcher.wallpaperWidth
+    property real imageHeight: Math.max(1, Math.round(imageWidth * 9 / 16))
 
     scale: 0.5
     opacity: 0
@@ -56,8 +58,8 @@ Item {
         color: Colours.tPalette.m3surfaceContainer
         radius: Tokens.rounding.large
 
-        implicitWidth: Tokens.sizes.launcher.wallpaperWidth
-        implicitHeight: implicitWidth / 16 * 9
+        implicitWidth: Math.max(1, root.imageWidth)
+        implicitHeight: Math.max(1, root.imageHeight)
 
         MaterialIcon {
             anchors.centerIn: parent
@@ -80,7 +82,7 @@ Item {
         anchors.topMargin: Tokens.spacing.extraSmall
         anchors.horizontalCenter: parent.horizontalCenter
 
-        width: image.width - Tokens.padding.medium * 2
+        width: Math.max(0, image.width - Tokens.padding.medium * 2)
         horizontalAlignment: Text.AlignHCenter
         elide: Text.ElideRight
         renderType: Text.QtRendering

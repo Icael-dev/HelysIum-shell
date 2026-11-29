@@ -54,6 +54,13 @@ StyledListView {
         }
     }
 
+    function computeListHeight(itemHeight: real, spacingVal: real, maxShown: int, itemCount: int): real {
+        const shown = Math.min(maxShown, itemCount);
+        if (shown <= 0)
+            return 0;
+        return Math.max(0, (itemHeight + spacingVal) * shown - spacingVal);
+    }
+
     model: ScriptModel {
         values: root.resultsForText(root.displayText)
         onValuesChanged: root.currentIndex = 0
@@ -61,7 +68,7 @@ StyledListView {
 
     spacing: Tokens.spacing.small
     orientation: Qt.Vertical
-    implicitHeight: (Tokens.sizes.launcher.itemHeight + spacing) * Math.min(Config.launcher.maxShown, count) - spacing
+    implicitHeight: computeListHeight(Tokens.sizes.launcher.itemHeight, spacing, Config.launcher.maxShown, count)
 
     preferredHighlightBegin: 0
     preferredHighlightEnd: height

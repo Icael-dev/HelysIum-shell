@@ -35,16 +35,20 @@ Item {
         }
 
         Item {
+            id: textCol
+
             anchors.left: icon.right
             anchors.leftMargin: Tokens.spacing.medium
+            anchors.right: parent.right
             anchors.verticalCenter: icon.verticalCenter
 
-            implicitWidth: parent.width - icon.width
             implicitHeight: name.implicitHeight + desc.implicitHeight
 
             StyledText {
                 id: name
 
+                width: Math.max(0, parent.width)
+                elide: Text.ElideRight
                 text: root.modelData?.name ?? ""
                 font: Tokens.font.body.medium
             }
@@ -57,7 +61,7 @@ Item {
                 color: Colours.palette.m3outline
 
                 elide: Text.ElideRight
-                width: root.width - icon.width - Tokens.rounding.extraLargeIncreased
+                width: Math.max(0, parent.width)
 
                 anchors.top: name.bottom
             }
