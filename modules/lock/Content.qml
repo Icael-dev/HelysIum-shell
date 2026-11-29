@@ -14,10 +14,15 @@ RowLayout {
 
     ColumnLayout {
         Layout.fillWidth: true
+        Layout.preferredWidth: 1
+        Layout.minimumWidth: 0
+        Layout.fillHeight: true
         visible: root.showSideColumns
         spacing: Tokens.spacing.medium
 
         WeatherInfo {
+            id: weatherInfo
+
             Layout.fillWidth: true
             rootHeight: root.height
         }
@@ -25,23 +30,29 @@ RowLayout {
         Fetch {
             Layout.fillWidth: true
             rootHeight: root.height
+            compact: weatherInfo.showForecast && root.height < 840
         }
 
         Media {
             Layout.fillWidth: true
             Layout.fillHeight: true
             lock: root.lock
+            compact: root.height < 840
         }
     }
 
     Center {
         lock: root.lock
         availableWidth: root.width
+        availableHeight: root.height
         showSideColumns: root.showSideColumns
     }
 
     ColumnLayout {
         Layout.fillWidth: true
+        Layout.preferredWidth: 1
+        Layout.minimumWidth: 0
+        Layout.fillHeight: true
         visible: root.showSideColumns
         spacing: Tokens.spacing.medium
 

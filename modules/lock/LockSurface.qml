@@ -36,8 +36,8 @@ WlSessionLockSurface {
         ParallelAnimation {
             Anim {
                 target: lockContent
-                properties: "implicitWidth,implicitHeight"
-                to: lockContent.size
+                property: "expandProgress"
+                to: 0
             }
             Anim {
                 target: lockBg
@@ -144,13 +144,8 @@ WlSessionLockSurface {
                 }
                 Anim {
                     target: lockContent
-                    property: "implicitWidth"
-                    to: lockContent.targetSize.width
-                }
-                Anim {
-                    target: lockContent
-                    property: "implicitHeight"
-                    to: lockContent.targetSize.height
+                    property: "expandProgress"
+                    to: 1
                 }
             }
         }
@@ -197,9 +192,15 @@ WlSessionLockSurface {
     Item {
         id: lockContent
 
+        property real expandProgress: 0
         readonly property int size: lockIcon.implicitHeight + Tokens.padding.large * 4
         readonly property int radius: size / 4 * Tokens.rounding.scale
         readonly property var targetSize: computeLockSurfaceSize(root.screen?.width ?? 0, root.screen?.height ?? 0, Tokens.sizes.lock.heightMult, Tokens.sizes.lock.ratio, Tokens.padding.extraLargeIncreased)
+
+        function computeAnimatedSize(baseSize: real, targetDim: real, progress: real): int {
+            const clamped = Math.max(0, Math.min(1, progress));
+            return Math.max(1, Math.round(baseSize + (targetDim - baseSize) * clamped));
+        }
 
         function computeLockSurfaceSize(screenWidth: real, screenHeight: real, heightMult: real, ratio: real, padding: real): var {
             const safeW = Math.max(1, screenWidth);
@@ -221,8 +222,8 @@ WlSessionLockSurface {
         }
 
         anchors.centerIn: parent
-        implicitWidth: size
-        implicitHeight: size
+        implicitWidth: computeAnimatedSize(size, targetSize.width, expandProgress)
+        implicitHeight: computeAnimatedSize(size, targetSize.height, expandProgress)
 
         visible: Config.lock.enabled
         rotation: 180

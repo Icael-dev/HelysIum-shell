@@ -13,6 +13,7 @@ ClipRect {
     id: root
 
     required property var lock
+    property bool compact: false
 
     implicitHeight: layout.implicitHeight + layout.anchors.margins * 2
     radius: Tokens.rounding.extraLarge
@@ -51,7 +52,7 @@ ClipRect {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.verticalCenter: parent.verticalCenter
-        anchors.margins: Tokens.padding.extraLarge
+        anchors.margins: root.compact ? Tokens.padding.medium : Tokens.padding.extraLarge
         spacing: Tokens.spacing.extraSmall
 
         StyledText {

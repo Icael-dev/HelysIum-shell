@@ -9,6 +9,7 @@ ColumnLayout {
     id: root
 
     required property int rootHeight
+    property bool compact: false
 
     spacing: Tokens.spacing.extraSmall
 
@@ -42,7 +43,7 @@ ColumnLayout {
     }
 
     StyledText {
-        visible: root.rootHeight > Tokens.sizes.lock.showWeatherDetailsHeight
+        visible: !root.compact && root.rootHeight > Tokens.sizes.lock.showWeatherDetailsHeight
         Layout.alignment: Qt.AlignHCenter
         animate: true
         // TRANSLATORS: %1 = apparent temperature, unit already included
@@ -52,7 +53,7 @@ ColumnLayout {
     }
 
     StyledText {
-        visible: root.rootHeight > Tokens.sizes.lock.showWeatherDetailsHeight
+        visible: !root.compact && root.rootHeight > Tokens.sizes.lock.showWeatherDetailsHeight
         Layout.alignment: Qt.AlignHCenter
         animate: true
         text: {

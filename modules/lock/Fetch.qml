@@ -15,9 +15,10 @@ StyledRect {
     id: root
 
     required property real rootHeight
+    property bool compact: false
     readonly property int cBoxSize: Tokens.font.body.medium.pointSize * 2
 
-    implicitHeight: layout.implicitHeight + layout.anchors.topMargin + layout.anchors.margins
+    implicitHeight: layout.implicitHeight + layout.anchors.topMargin + layout.anchors.bottomMargin
     radius: Tokens.rounding.medium
     color: Colours.tPalette.m3surfaceContainer
 
@@ -26,8 +27,8 @@ StyledRect {
 
         anchors.fill: parent
         anchors.margins: Tokens.padding.extraLarge
-        anchors.topMargin: Tokens.padding.extraLarge
-        anchors.bottomMargin: Tokens.padding.extraLarge
+        anchors.topMargin: root.compact ? Tokens.padding.medium : Tokens.padding.extraLarge
+        anchors.bottomMargin: root.compact ? Tokens.padding.medium : Tokens.padding.extraLarge
 
         spacing: Tokens.spacing.small
 
@@ -94,11 +95,11 @@ StyledRect {
                         const hasBatt = UPower.displayDevice.isLaptopBattery;
                         const rHeight = root.rootHeight;
 
-                        if (!hasBatt && rHeight > Tokens.sizes.lock.fetch4LinesHeight)
+                        if (!hasBatt && !root.compact && rHeight > Tokens.sizes.lock.fetch4LinesHeight)
                             // TRANSLATORS: keep the label padded to 4 chars so the column stays aligned
                             items.push(Tr.tr("OS  : %1").arg(SysInfo.osPrettyName || SysInfo.osName));
 
-                        if (rHeight > (hasBatt ? Tokens.sizes.lock.fetch4LinesHeight : Tokens.sizes.lock.fetch3LinesHeight))
+                        if ((!root.compact || !hasBatt) && rHeight > (hasBatt ? Tokens.sizes.lock.fetch4LinesHeight : Tokens.sizes.lock.fetch3LinesHeight))
                             // TRANSLATORS: keep the label padded to 4 chars so the column stays aligned
                             items.push(Tr.tr("WM  : %1").arg(SysInfo.wm));
 
@@ -135,7 +136,7 @@ StyledRect {
 
             Layout.topMargin: iconLoader.active ? Tokens.spacing.small : 0
             Layout.alignment: Qt.AlignHCenter
-            active: root.rootHeight > Tokens.sizes.lock.showColourBoxRowHeight
+            active: !root.compact && root.rootHeight > Tokens.sizes.lock.showColourBoxRowHeight
 
             sourceComponent: RowLayout {
                 id: coloursRow

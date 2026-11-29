@@ -289,20 +289,47 @@ console.log(JSON.stringify({{
         if not shutil.which("node"):
             self.skipTest("node not installed")
         lock_content = LOCK_CONTENT_QML.read_text(encoding="utf-8")
-        self.assertIn("readonly property bool showSideColumns: root.width >= 760", lock_content)
+        lock_surface = LOCK_SURFACE_QML.read_text(encoding="utf-8")
+        lock_center = LOCK_CENTER_QML.read_text(encoding="utf-8")
+        lock_weather = LOCK_WEATHER_QML.read_text(encoding="utf-8")
+        lock_fetch = (REPO_ROOT / "modules" / "lock" / "Fetch.qml").read_text(encoding="utf-8")
+        lock_media = (REPO_ROOT / "modules" / "lock" / "Media.qml").read_text(encoding="utf-8")
 
-        surface_js = _extract_qml_function(LOCK_SURFACE_QML.read_text(encoding="utf-8"), "computeLockSurfaceSize")
-        center_js = _extract_qml_function(LOCK_CENTER_QML.read_text(encoding="utf-8"), "computeCenterWidth")
-        weather_js = _extract_qml_function(LOCK_WEATHER_QML.read_text(encoding="utf-8"), "shouldShowForecast")
+        self.assertIn("readonly property bool showSideColumns: root.width >= 760", lock_content)
+        # Symmetry: both side columns share equal preferredWidth & minimumWidth
+        self.assertEqual(lock_content.count("Layout.preferredWidth: 1"), 2)
+        self.assertEqual(lock_content.count("Layout.minimumWidth: 0"), 2)
+        self.assertIn("availableHeight: root.height", lock_content)
+
+        # Dynamic lockContent resizing: expandProgress animated instead of breaking implicitWidth/implicitHeight bindings
+        self.assertIn('property: "expandProgress"', lock_surface)
+        self.assertNotIn('property: "implicitWidth"', lock_surface)
+        self.assertNotIn('properties: "implicitWidth,implicitHeight"', lock_surface)
+
+        # Left-column compact vertical budget wiring
+        self.assertIn("readonly property bool compactLayout: showForecast && rootHeight < 840", lock_weather)
+        self.assertIn("property bool compact: false", lock_fetch)
+        self.assertIn("property bool compact: false", lock_media)
+
+        surface_js = _extract_qml_function(lock_surface, "computeLockSurfaceSize")
+        anim_js = _extract_qml_function(lock_surface, "computeAnimatedSize")
+        center_js = _extract_qml_function(lock_center, "computeCenterWidth")
+        pfp_js = _extract_qml_function(lock_center, "computeProfilePicSize")
+        weather_js = _extract_qml_function(lock_weather, "shouldShowForecast")
 
         script = f"""
 {surface_js}
+{anim_js}
 {center_js}
+{pfp_js}
 {weather_js}
 const screens = {{
+    svga_800: [800, 600],
+    wsvga_1024: [1024, 600],
     hd_1366: [1366, 768],
     hd_1280: [1280, 720],
     fhd_1920: [1920, 1080],
+    qhd_2560: [2560, 1440],
     wuxga_1536: [1536, 960],
     portrait_1080: [1080, 1920],
     narrow_600: [600, 500],
@@ -313,23 +340,57 @@ for (const [k, [sw, sh]] of Object.entries(screens)) {{
     const s = computeLockSurfaceSize(sw, sh, 0.7, 16.0 / 9.0, 32);
     const showSide = s.contentWidth >= 760;
     const cw = computeCenterWidth(600, sh, s.contentWidth, showSide);
+    const pfp = computeProfilePicSize(cw, s.contentHeight);
     const sideWidth = showSide ? Math.floor((s.contentWidth - cw - 80) / 2) : 0;
     const forecast = showSide && shouldShowForecast(s.contentHeight, sideWidth, 975);
-    out[k] = {{ s, showSide, cw, sideWidth, forecast }};
+    const compactLeft = forecast && s.contentHeight < 840;
+    // Conservative upper-bound estimate for left-column cards (WeatherInfo + Fetch + Media + 2x12 spacing)
+    const weatherH = forecast ? (compactLeft ? 295 : 380) : 140;
+    const fetchH = compactLeft ? 165 : (s.contentHeight > 600 ? 250 : 165);
+    const mediaH = s.contentHeight < 840 ? 126 : 158;
+    const leftTotalH = weatherH + fetchH + mediaH + 24;
+    // Dynamic resize after initAnim (expandProgress === 1) must match targetSize exactly
+    const animW = computeAnimatedSize(112, s.width, 1);
+    const animH = computeAnimatedSize(112, s.height, 1);
+    out[k] = {{ s, showSide, cw, pfp, sideWidth, forecast, compactLeft, leftTotalH, animW, animH }};
 }}
 out.zero_fallback = computeLockSurfaceSize(0, 0, 0.7, 16.0 / 9.0, 32);
+out.anim_start = [computeAnimatedSize(112, 1344, 0), computeAnimatedSize(112, 756, 0)];
+out.anim_mid = [computeAnimatedSize(112, 1344, 0.5), computeAnimatedSize(112, 756, 0.5)];
 console.log(JSON.stringify(out));
 """
         proc = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=False)
         self.assertEqual(proc.returncode, 0, proc.stderr)
         res = json.loads(proc.stdout.strip())
 
-        # Reference 1920x1080 preserved verbatim: 1344x756, 3 columns, center=450, forecast visible
+        # Reference 1920x1080 preserved verbatim: 1344x756, 3 columns, center=450, forecast visible, left column fits
         self.assertEqual(res["fhd_1920"]["s"]["width"], 1344)
         self.assertEqual(res["fhd_1920"]["s"]["height"], 756)
         self.assertTrue(res["fhd_1920"]["showSide"])
         self.assertEqual(res["fhd_1920"]["cw"], 450)
         self.assertTrue(res["fhd_1920"]["forecast"])
+        self.assertTrue(res["fhd_1920"]["compactLeft"])
+        self.assertLessEqual(res["fhd_1920"]["leftTotalH"], res["fhd_1920"]["s"]["contentHeight"])
+
+        # 2560x1440 keeps full non-compact layout and fits comfortably
+        self.assertTrue(res["qhd_2560"]["forecast"])
+        self.assertFalse(res["qhd_2560"]["compactLeft"])
+        self.assertLessEqual(res["qhd_2560"]["leftTotalH"], res["qhd_2560"]["s"]["contentHeight"])
+
+        # Compact geometries (800x600, 1024x600, 1280x720, 1920x1080): ProfilePic never overflows height
+        for k in ("svga_800", "wsvga_1024", "hd_1280", "fhd_1920", "narrow_600", "tiny_320"):
+            self.assertGreater(res[k]["pfp"], 0, k)
+            self.assertLessEqual(res[k]["pfp"], int(res[k]["s"]["contentHeight"] * 0.30), k)
+            self.assertLessEqual(res[k]["pfp"], res[k]["cw"], k)
+            # lockBg (animW/animH at progress=1) always matches targetSize & stays strictly >= content
+            self.assertEqual(res[k]["animW"], res[k]["s"]["width"], k)
+            self.assertEqual(res[k]["animH"], res[k]["s"]["height"], k)
+            self.assertGreater(res[k]["animW"], res[k]["s"]["contentWidth"], k)
+            self.assertGreater(res[k]["animH"], res[k]["s"]["contentHeight"], k)
+
+        # Animation bounds at start (progress=0) and midpoint (progress=0.5)
+        self.assertEqual(res["anim_start"], [112, 112])
+        self.assertEqual(res["anim_mid"], [728, 434])
 
         # 1536x960 (1920x1200@1.25x): 1195x672, 3 columns, center=400, forecast hidden (height 640 < 700)
         self.assertEqual(res["wuxga_1536"]["s"]["width"], 1195)

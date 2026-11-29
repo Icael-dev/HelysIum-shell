@@ -274,11 +274,11 @@ class TestUpdateMonitorDaemonAndVersion(unittest.TestCase):
         # Fallback toast if notify-send fails
         self.assertIn("Toaster.toast(", qml)
 
-    def test_shell_version_is_bumped_to_0_1_3(self) -> None:
+    def test_shell_version_is_synchronized_with_pkgbuild(self) -> None:
         version = VERSION_PATH.read_text(encoding="utf-8").strip()
-        self.assertEqual(version, "0.1.3")
+        self.assertRegex(version, r"^\d+\.\d+\.\d+$")
         pkgbuild = PKGBUILD_PATH.read_text(encoding="utf-8")
-        self.assertRegex(pkgbuild, re.compile(r"^pkgver=0\.1\.3$", re.M))
+        self.assertRegex(pkgbuild, re.compile(rf"^pkgver={re.escape(version)}$", re.M))
         self.assertRegex(pkgbuild, re.compile(r"^pkgrel=1$", re.M))
 
 
