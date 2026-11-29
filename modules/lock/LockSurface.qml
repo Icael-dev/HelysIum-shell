@@ -145,12 +145,12 @@ WlSessionLockSurface {
                 Anim {
                     target: lockContent
                     property: "implicitWidth"
-                    to: (root.screen?.height ?? 0) * lockContent.Tokens.sizes.lock.heightMult * lockContent.Tokens.sizes.lock.ratio
+                    to: lockContent.targetSize.width
                 }
                 Anim {
                     target: lockContent
                     property: "implicitHeight"
-                    to: (root.screen?.height ?? 0) * lockContent.Tokens.sizes.lock.heightMult
+                    to: lockContent.targetSize.height
                 }
             }
         }
@@ -199,6 +199,26 @@ WlSessionLockSurface {
 
         readonly property int size: lockIcon.implicitHeight + Tokens.padding.large * 4
         readonly property int radius: size / 4 * Tokens.rounding.scale
+        readonly property var targetSize: computeLockSurfaceSize(root.screen?.width ?? 0, root.screen?.height ?? 0, Tokens.sizes.lock.heightMult, Tokens.sizes.lock.ratio, Tokens.padding.extraLargeIncreased)
+
+        function computeLockSurfaceSize(screenWidth: real, screenHeight: real, heightMult: real, ratio: real, padding: real): var {
+            const safeW = Math.max(1, screenWidth);
+            const safeH = Math.max(1, screenHeight);
+            const safeRatio = ratio > 0 ? ratio : 16.0 / 9.0;
+            const maxW = Math.max(1, Math.floor(safeW * 0.92));
+            const maxH = Math.max(1, Math.floor(safeH * 0.92));
+
+            const targetH = Math.max(1, Math.min(Math.round(safeH * heightMult), maxH));
+            const targetW = Math.max(1, Math.min(Math.round(targetH * safeRatio), maxW));
+            const pad = Math.max(0, padding);
+
+            return {
+                width: targetW,
+                height: targetH,
+                contentWidth: Math.max(1, targetW - pad),
+                contentHeight: Math.max(1, targetH - pad)
+            };
+        }
 
         anchors.centerIn: parent
         implicitWidth: size
@@ -237,8 +257,8 @@ WlSessionLockSurface {
             id: content
 
             anchors.centerIn: parent
-            width: (root.screen?.height ?? 0) * Tokens.sizes.lock.heightMult * Tokens.sizes.lock.ratio - Tokens.padding.extraLargeIncreased
-            height: (root.screen?.height ?? 0) * Tokens.sizes.lock.heightMult - Tokens.padding.extraLargeIncreased
+            width: lockContent.targetSize.contentWidth
+            height: lockContent.targetSize.contentHeight
 
             lock: root
             opacity: 0

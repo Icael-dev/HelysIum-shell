@@ -8,7 +8,12 @@ StyledRect {
     id: root
 
     required property int rootHeight
-    readonly property bool showForecast: rootHeight >= Tokens.sizes.lock.showForecastHeight
+    readonly property bool showForecast: shouldShowForecast(rootHeight, width, Tokens.sizes.lock.showForecastHeight)
+
+    function shouldShowForecast(availHeight: real, cardWidth: real, tokenThreshold: real): bool {
+        const effectiveHeight = Math.min(tokenThreshold, 700);
+        return availHeight >= effectiveHeight && cardWidth >= 220;
+    }
 
     implicitHeight: {
         const base = brief.implicitHeight + brief.anchors.topMargin;

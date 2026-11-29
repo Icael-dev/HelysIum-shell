@@ -8,11 +8,13 @@ RowLayout {
     id: root
 
     required property var lock
+    readonly property bool showSideColumns: root.width >= 760
 
-    spacing: Tokens.spacing.largeIncreased * 2
+    spacing: showSideColumns ? Tokens.spacing.largeIncreased * 2 : 0
 
     ColumnLayout {
         Layout.fillWidth: true
+        visible: root.showSideColumns
         spacing: Tokens.spacing.medium
 
         WeatherInfo {
@@ -34,10 +36,13 @@ RowLayout {
 
     Center {
         lock: root.lock
+        availableWidth: root.width
+        showSideColumns: root.showSideColumns
     }
 
     ColumnLayout {
         Layout.fillWidth: true
+        visible: root.showSideColumns
         spacing: Tokens.spacing.medium
 
         Resources {

@@ -18,15 +18,22 @@ NOTIFS_CONTENT_QML = REPO_ROOT / "modules" / "notifications" / "Content.qml"
 LAUNCHER_WRAPPER_QML = REPO_ROOT / "modules" / "launcher" / "Wrapper.qml"
 LAUNCHER_CONTENT_QML = REPO_ROOT / "modules" / "launcher" / "Content.qml"
 LAUNCHER_LIST_QML = REPO_ROOT / "modules" / "launcher" / "ContentList.qml"
+LOCK_SURFACE_QML = REPO_ROOT / "modules" / "lock" / "LockSurface.qml"
+LOCK_CONTENT_QML = REPO_ROOT / "modules" / "lock" / "Content.qml"
+LOCK_CENTER_QML = REPO_ROOT / "modules" / "lock" / "Center.qml"
+LOCK_WEATHER_QML = REPO_ROOT / "modules" / "lock" / "WeatherInfo.qml"
 
 
 def _extract_qml_function(qml_text: str, name: str) -> str:
-    pattern = re.compile(rf"^    function ({re.escape(name)})\(([^)]*)\)(?::\s*[\w<>]+)?\s*\{{(.*?)^    \}}", re.M | re.S)
+    pattern = re.compile(
+        rf"^(?P<indent>[ \t]+)function ({re.escape(name)})\(([^)]*)\)(?::\s*[\w<>]+)?\s*\{{(.*?)^(?P=indent)\}}",
+        re.M | re.S,
+    )
     match = pattern.search(qml_text)
     if not match:
         raise AssertionError(f"Function {name} not found")
-    params = re.sub(r":\s*[\w<>]+", "", match.group(2))
-    return f"function {match.group(1)}({params}) {{{match.group(3)}\n}}"
+    params = re.sub(r":\s*[\w<>]+", "", match.group(3))
+    return f"function {match.group(2)}({params}) {{{match.group(4)}\n}}"
 
 
 class TestResponsiveSizing(unittest.TestCase):
@@ -196,6 +203,88 @@ console.log(JSON.stringify({{
         # On 600x500, avail(600) = 540 - 32 = 508 <= 600 (no overflow!)
         self.assertEqual(res["apps_600"], 508)
         self.assertEqual(res["wall_600"], 508)
+
+    def test_lock_screen_surface_center_and_weather_scenarios(self) -> None:
+        if not shutil.which("node"):
+            self.skipTest("node not installed")
+        lock_content = LOCK_CONTENT_QML.read_text(encoding="utf-8")
+        self.assertIn("readonly property bool showSideColumns: root.width >= 760", lock_content)
+
+        surface_js = _extract_qml_function(LOCK_SURFACE_QML.read_text(encoding="utf-8"), "computeLockSurfaceSize")
+        center_js = _extract_qml_function(LOCK_CENTER_QML.read_text(encoding="utf-8"), "computeCenterWidth")
+        weather_js = _extract_qml_function(LOCK_WEATHER_QML.read_text(encoding="utf-8"), "shouldShowForecast")
+
+        script = f"""
+{surface_js}
+{center_js}
+{weather_js}
+const screens = {{
+    hd_1366: [1366, 768],
+    hd_1280: [1280, 720],
+    fhd_1920: [1920, 1080],
+    wuxga_1536: [1536, 960],
+    portrait_1080: [1080, 1920],
+    narrow_600: [600, 500],
+    tiny_320: [320, 240],
+}};
+const out = {{}};
+for (const [k, [sw, sh]] of Object.entries(screens)) {{
+    const s = computeLockSurfaceSize(sw, sh, 0.7, 16.0 / 9.0, 32);
+    const showSide = s.contentWidth >= 760;
+    const cw = computeCenterWidth(600, sh, s.contentWidth, showSide);
+    const sideWidth = showSide ? Math.floor((s.contentWidth - cw - 80) / 2) : 0;
+    const forecast = showSide && shouldShowForecast(s.contentHeight, sideWidth, 975);
+    out[k] = {{ s, showSide, cw, sideWidth, forecast }};
+}}
+out.zero_fallback = computeLockSurfaceSize(0, 0, 0.7, 16.0 / 9.0, 32);
+console.log(JSON.stringify(out));
+"""
+        proc = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=False)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        res = json.loads(proc.stdout.strip())
+
+        # Reference 1920x1080 preserved verbatim: 1344x756, 3 columns, center=450, forecast visible
+        self.assertEqual(res["fhd_1920"]["s"]["width"], 1344)
+        self.assertEqual(res["fhd_1920"]["s"]["height"], 756)
+        self.assertTrue(res["fhd_1920"]["showSide"])
+        self.assertEqual(res["fhd_1920"]["cw"], 450)
+        self.assertTrue(res["fhd_1920"]["forecast"])
+
+        # 1536x960 (1920x1200@1.25x): 1195x672, 3 columns, center=400, forecast hidden (height 640 < 700)
+        self.assertEqual(res["wuxga_1536"]["s"]["width"], 1195)
+        self.assertEqual(res["wuxga_1536"]["s"]["height"], 672)
+        self.assertTrue(res["wuxga_1536"]["showSide"])
+        self.assertEqual(res["wuxga_1536"]["cw"], 400)
+        self.assertFalse(res["wuxga_1536"]["forecast"])
+
+        # 1366x768 & 1280x720: 3 columns, forecast hidden
+        self.assertEqual(res["hd_1366"]["s"]["width"], 956)
+        self.assertEqual(res["hd_1366"]["cw"], 320)
+        self.assertFalse(res["hd_1366"]["forecast"])
+        self.assertEqual(res["hd_1280"]["s"]["width"], 896)
+        self.assertEqual(res["hd_1280"]["cw"], 300)
+        self.assertFalse(res["hd_1280"]["forecast"])
+
+        # Portrait 1080x1920: clamped to 993x1344 (never 2389!), center capped to 432, sideWidth >= 220, forecast shown
+        self.assertEqual(res["portrait_1080"]["s"]["width"], 993)
+        self.assertEqual(res["portrait_1080"]["s"]["height"], 1344)
+        self.assertTrue(res["portrait_1080"]["showSide"])
+        self.assertEqual(res["portrait_1080"]["cw"], 432)
+        self.assertGreaterEqual(res["portrait_1080"]["sideWidth"], 220)
+        self.assertTrue(res["portrait_1080"]["forecast"])
+
+        # Narrow 600x500 & tiny 320x240: side columns hidden, center gets safe positive width <= contentWidth
+        for k, (sw, sh) in [("narrow_600", (600, 500)), ("tiny_320", (320, 240))]:
+            self.assertFalse(res[k]["showSide"], k)
+            self.assertFalse(res[k]["forecast"], k)
+            self.assertLessEqual(res[k]["s"]["width"], int(sw * 0.92), k)
+            self.assertLessEqual(res[k]["s"]["height"], int(sh * 0.92), k)
+            self.assertGreater(res[k]["cw"], 0, k)
+            self.assertLessEqual(res[k]["cw"], res[k]["s"]["contentWidth"], k)
+
+        # Zero fallback: strictly positive
+        self.assertGreater(res["zero_fallback"]["width"], 0)
+        self.assertGreater(res["zero_fallback"]["contentWidth"], 0)
 
 
 if __name__ == "__main__":
