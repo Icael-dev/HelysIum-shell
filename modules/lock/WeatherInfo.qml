@@ -8,20 +8,8 @@ StyledRect {
     id: root
 
     required property int rootHeight
-    readonly property bool showForecast: shouldShowForecast(rootHeight, width, Tokens.sizes.lock.showForecastHeight)
-    readonly property bool compactLayout: showForecast && rootHeight < 840
 
-    function shouldShowForecast(availHeight: real, cardWidth: real, tokenThreshold: real): bool {
-        const effectiveHeight = Math.min(tokenThreshold, 700);
-        return availHeight >= effectiveHeight && cardWidth >= 220;
-    }
-
-    implicitHeight: {
-        const base = brief.implicitHeight + brief.anchors.topMargin;
-        if (showForecast)
-            return base + (compactLayout ? Tokens.spacing.small : Tokens.spacing.largeIncreased) + forecast.implicitHeight + forecast.anchors.margins;
-        return base + brief.anchors.topMargin;
-    }
+    implicitHeight: brief.implicitHeight + Tokens.padding.extraLarge * 2
     radius: Tokens.rounding.extraExtraLarge
     color: Colours.tPalette.m3surfaceContainer
 
@@ -36,25 +24,7 @@ StyledRect {
     BriefInfo {
         id: brief
 
-        anchors.horizontalCenter: parent.horizontalCenter
-        anchors.top: parent.top
-        anchors.topMargin: root.compactLayout ? Tokens.padding.medium : Tokens.padding.extraLarge
-
+        anchors.centerIn: parent
         rootHeight: root.rootHeight
-        compact: root.compactLayout
-    }
-
-    Loader {
-        id: forecast
-
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.bottom: parent.bottom
-        anchors.margins: root.compactLayout ? Tokens.padding.small : Tokens.padding.large
-
-        active: root.showForecast
-        asynchronous: true
-
-        sourceComponent: Forecast {}
     }
 }

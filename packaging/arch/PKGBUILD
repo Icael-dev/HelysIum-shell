@@ -4,7 +4,7 @@
 # installing helysium-cli (bootstrap step 1).
 
 pkgname=helysium-shell
-pkgver=0.1.4
+pkgver=0.1.5
 pkgrel=1
 pkgdesc='Quickshell-based desktop shell for HelysIum'
 arch=('x86_64')

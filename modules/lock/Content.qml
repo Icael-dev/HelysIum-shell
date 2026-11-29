@@ -21,8 +21,6 @@ RowLayout {
         spacing: Tokens.spacing.medium
 
         WeatherInfo {
-            id: weatherInfo
-
             Layout.fillWidth: true
             rootHeight: root.height
         }
@@ -30,7 +28,7 @@ RowLayout {
         Fetch {
             Layout.fillWidth: true
             rootHeight: root.height
-            compact: weatherInfo.showForecast && root.height < 840
+            compact: root.height < 640
         }
 
         Media {

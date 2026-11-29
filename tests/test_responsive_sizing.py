@@ -306,8 +306,23 @@ console.log(JSON.stringify({{
         self.assertNotIn('property: "implicitWidth"', lock_surface)
         self.assertNotIn('properties: "implicitWidth,implicitHeight"', lock_surface)
 
+        # SHELL-33: Hourly forecast removed from Lock Screen only; current weather & Dashboard forecast preserved
+        lock_brief = (REPO_ROOT / "modules" / "lock" / "weather" / "BriefInfo.qml").read_text(encoding="utf-8")
+        dashboard_weather = (REPO_ROOT / "modules" / "dashboard" / "WeatherTab.qml").read_text(encoding="utf-8")
+        weather_service = (REPO_ROOT / "services" / "Weather.qml").read_text(encoding="utf-8")
+
+        self.assertFalse((REPO_ROOT / "modules" / "lock" / "weather" / "Forecast.qml").exists())
+        self.assertNotIn("Forecast", lock_weather)
+        self.assertNotIn("showForecast", lock_weather)
+        self.assertIn("BriefInfo {", lock_weather)
+        self.assertIn("Weather.reload()", lock_weather)
+        self.assertIn("Weather.description", lock_brief)
+        self.assertIn("Weather.temp", lock_brief)
+        self.assertIn("Weather.icon", lock_brief)
+        self.assertIn("Weather.forecast", dashboard_weather)
+        self.assertIn("hourlyForecast", weather_service)
+
         # Left-column compact vertical budget wiring
-        self.assertIn("readonly property bool compactLayout: showForecast && rootHeight < 840", lock_weather)
         self.assertIn("property bool compact: false", lock_fetch)
         self.assertIn("property bool compact: false", lock_media)
 
@@ -315,14 +330,12 @@ console.log(JSON.stringify({{
         anim_js = _extract_qml_function(lock_surface, "computeAnimatedSize")
         center_js = _extract_qml_function(lock_center, "computeCenterWidth")
         pfp_js = _extract_qml_function(lock_center, "computeProfilePicSize")
-        weather_js = _extract_qml_function(lock_weather, "shouldShowForecast")
 
         script = f"""
 {surface_js}
 {anim_js}
 {center_js}
 {pfp_js}
-{weather_js}
 const screens = {{
     svga_800: [800, 600],
     wsvga_1024: [1024, 600],
@@ -342,17 +355,15 @@ for (const [k, [sw, sh]] of Object.entries(screens)) {{
     const cw = computeCenterWidth(600, sh, s.contentWidth, showSide);
     const pfp = computeProfilePicSize(cw, s.contentHeight);
     const sideWidth = showSide ? Math.floor((s.contentWidth - cw - 80) / 2) : 0;
-    const forecast = showSide && shouldShowForecast(s.contentHeight, sideWidth, 975);
-    const compactLeft = forecast && s.contentHeight < 840;
-    // Conservative upper-bound estimate for left-column cards (WeatherInfo + Fetch + Media + 2x12 spacing)
-    const weatherH = forecast ? (compactLeft ? 295 : 380) : 140;
-    const fetchH = compactLeft ? 165 : (s.contentHeight > 600 ? 250 : 165);
+    // Conservative upper-bound estimate for left-column cards (simplified WeatherInfo + Fetch + Media + 2x12 spacing)
+    const weatherH = s.contentHeight > 550 ? 186 : 140;
+    const fetchH = s.contentHeight < 640 ? 165 : 250;
     const mediaH = s.contentHeight < 840 ? 126 : 158;
     const leftTotalH = weatherH + fetchH + mediaH + 24;
     // Dynamic resize after initAnim (expandProgress === 1) must match targetSize exactly
     const animW = computeAnimatedSize(112, s.width, 1);
     const animH = computeAnimatedSize(112, s.height, 1);
-    out[k] = {{ s, showSide, cw, pfp, sideWidth, forecast, compactLeft, leftTotalH, animW, animH }};
+    out[k] = {{ s, showSide, cw, pfp, sideWidth, leftTotalH, animW, animH }};
 }}
 out.zero_fallback = computeLockSurfaceSize(0, 0, 0.7, 16.0 / 9.0, 32);
 out.anim_start = [computeAnimatedSize(112, 1344, 0), computeAnimatedSize(112, 756, 0)];
@@ -363,18 +374,14 @@ console.log(JSON.stringify(out));
         self.assertEqual(proc.returncode, 0, proc.stderr)
         res = json.loads(proc.stdout.strip())
 
-        # Reference 1920x1080 preserved verbatim: 1344x756, 3 columns, center=450, forecast visible, left column fits
+        # Reference 1920x1080 preserved verbatim: 1344x756, 3 columns, center=450, left column fits with breathing room
         self.assertEqual(res["fhd_1920"]["s"]["width"], 1344)
         self.assertEqual(res["fhd_1920"]["s"]["height"], 756)
         self.assertTrue(res["fhd_1920"]["showSide"])
         self.assertEqual(res["fhd_1920"]["cw"], 450)
-        self.assertTrue(res["fhd_1920"]["forecast"])
-        self.assertTrue(res["fhd_1920"]["compactLeft"])
         self.assertLessEqual(res["fhd_1920"]["leftTotalH"], res["fhd_1920"]["s"]["contentHeight"])
 
-        # 2560x1440 keeps full non-compact layout and fits comfortably
-        self.assertTrue(res["qhd_2560"]["forecast"])
-        self.assertFalse(res["qhd_2560"]["compactLeft"])
+        # 2560x1440 fits comfortably
         self.assertLessEqual(res["qhd_2560"]["leftTotalH"], res["qhd_2560"]["s"]["contentHeight"])
 
         # Compact geometries (800x600, 1024x600, 1280x720, 1920x1080): ProfilePic never overflows height
@@ -392,33 +399,28 @@ console.log(JSON.stringify(out));
         self.assertEqual(res["anim_start"], [112, 112])
         self.assertEqual(res["anim_mid"], [728, 434])
 
-        # 1536x960 (1920x1200@1.25x): 1195x672, 3 columns, center=400, forecast hidden (height 640 < 700)
+        # 1536x960 (1920x1200@1.25x): 1195x672, 3 columns, center=400
         self.assertEqual(res["wuxga_1536"]["s"]["width"], 1195)
         self.assertEqual(res["wuxga_1536"]["s"]["height"], 672)
         self.assertTrue(res["wuxga_1536"]["showSide"])
         self.assertEqual(res["wuxga_1536"]["cw"], 400)
-        self.assertFalse(res["wuxga_1536"]["forecast"])
 
-        # 1366x768 & 1280x720: 3 columns, forecast hidden
+        # 1366x768 & 1280x720: 3 columns
         self.assertEqual(res["hd_1366"]["s"]["width"], 956)
         self.assertEqual(res["hd_1366"]["cw"], 320)
-        self.assertFalse(res["hd_1366"]["forecast"])
         self.assertEqual(res["hd_1280"]["s"]["width"], 896)
         self.assertEqual(res["hd_1280"]["cw"], 300)
-        self.assertFalse(res["hd_1280"]["forecast"])
 
-        # Portrait 1080x1920: clamped to 993x1344 (never 2389!), center capped to 432, sideWidth >= 220, forecast shown
+        # Portrait 1080x1920: clamped to 993x1344 (never 2389!), center capped to 432, sideWidth >= 220
         self.assertEqual(res["portrait_1080"]["s"]["width"], 993)
         self.assertEqual(res["portrait_1080"]["s"]["height"], 1344)
         self.assertTrue(res["portrait_1080"]["showSide"])
         self.assertEqual(res["portrait_1080"]["cw"], 432)
         self.assertGreaterEqual(res["portrait_1080"]["sideWidth"], 220)
-        self.assertTrue(res["portrait_1080"]["forecast"])
 
         # Narrow 600x500 & tiny 320x240: side columns hidden, center gets safe positive width <= contentWidth
         for k, (sw, sh) in [("narrow_600", (600, 500)), ("tiny_320", (320, 240))]:
             self.assertFalse(res[k]["showSide"], k)
-            self.assertFalse(res[k]["forecast"], k)
             self.assertLessEqual(res[k]["s"]["width"], int(sw * 0.92), k)
             self.assertLessEqual(res[k]["s"]["height"], int(sh * 0.92), k)
             self.assertGreater(res[k]["cw"], 0, k)
