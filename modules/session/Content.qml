@@ -51,6 +51,7 @@ Column {
 
     Loader {
         active: Config.paths.sessionGif.trim() !== ""
+        visible: active
 
         sourceComponent: AnimatedImage {
             width: Tokens.sizes.session.button

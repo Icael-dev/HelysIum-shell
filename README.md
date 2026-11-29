@@ -8,8 +8,6 @@
 
 </div>
 
-https://github.com/user-attachments/assets/0840f496-575c-4ca6-83a8-87bb01a85c5f
-
 ## Components
 
 - Widgets: [`Quickshell`](https://quickshell.outfoxxed.me)
@@ -968,10 +966,10 @@ For example, to automatically hide the bar on the monitor named `DP-1`:
     "paths": {
         "wallpaperDir": "~/Pictures/Wallpapers",
         "lyricsDir": "~/Music/lyrics/",
-        "sessionGif": "root:/assets/kurukuru.gif",
-        "mediaGif": "root:/assets/bongocat.gif",
-        "noNotifsPic": "root:/assets/dino.png",
-        "lockNoNotifsPic": "root:/assets/dino.png"
+        "sessionGif": "",
+        "mediaGif": "",
+        "noNotifsPic": "",
+        "lockNoNotifsPic": ""
     }
 }
 ```

@@ -12,9 +12,6 @@ import qs.modules.nexus.common
 PageBase {
     id: root
 
-    // Plugin support is not wired up yet; always 0 for now
-    readonly property int pluginCount: 0
-
     property string quickshellVersion
     property string cliVersion
 
@@ -152,16 +149,26 @@ PageBase {
             value: CUtils.qtVersion || "…"
         }
 
-        // Plugins
+        // Credits
         SectionHeader {
-            text: Tr.tr("Plugins")
+            text: Tr.tr("Credits")
         }
 
         InfoRow {
             first: true
+            label: Tr.tr("License")
+            value: "GPL-3.0-only"
+        }
+
+        InfoRow {
+            label: Tr.tr("Project")
+            value: "HelysIum (Icael-dev)"
+        }
+
+        InfoRow {
             last: true
-            label: Tr.tr("Loaded plugins")
-            value: root.pluginCount.toString()
+            label: Tr.tr("Upstream")
+            value: "Based on caelestia-dots/shell (see NOTICE)"
         }
     }
 }

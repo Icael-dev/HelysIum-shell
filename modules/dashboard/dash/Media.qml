@@ -161,8 +161,10 @@ Item {
         }
     }
 
-    AnimatedImage {
-        id: bongocat
+    Loader {
+        id: mediaVisual
+
+        readonly property bool hasCustomGif: Config.paths.mediaGif.trim() !== ""
 
         anchors.top: controls.bottom
         anchors.bottom: parent.bottom
@@ -172,10 +174,40 @@ Item {
         anchors.bottomMargin: Tokens.padding.large
         anchors.margins: Tokens.padding.extraLargeIncreased
 
-        playing: Players.active?.isPlaying ?? false
-        speed: Audio.beatTracker.bpm / Config.general.mediaGifSpeedAdjustment
-        source: Paths.absolutePath(Config.paths.mediaGif)
-        asynchronous: true
-        fillMode: AnimatedImage.PreserveAspectFit
+        sourceComponent: hasCustomGif ? customMediaGif : defaultMediaVisual
+    }
+
+    Component {
+        id: customMediaGif
+
+        AnimatedImage {
+            playing: Players.active?.isPlaying ?? false
+            speed: Audio.beatTracker.bpm / Config.general.mediaGifSpeedAdjustment
+            source: Paths.absolutePath(Config.paths.mediaGif)
+            asynchronous: true
+            fillMode: AnimatedImage.PreserveAspectFit
+        }
+    }
+
+    Component {
+        id: defaultMediaVisual
+
+        Item {
+            MaterialIcon {
+                anchors.centerIn: parent
+                text: Players.active?.isPlaying ? "graphic_eq" : "music_note"
+                color: Players.active?.isPlaying ? Colours.palette.m3primary : Colours.palette.m3outlineVariant
+                fontStyle: Tokens.font.icon.builders.extraLarge.scale(2).build()
+                opacity: Players.active?.isPlaying ? 0.9 : 0.65
+
+                Behavior on color {
+                    CAnim {}
+                }
+
+                Behavior on opacity {
+                    Anim {}
+                }
+            }
+        }
     }
 }
