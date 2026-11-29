@@ -36,8 +36,8 @@ Singleton {
             implicitWidth: nexus.implicitWidth
             implicitHeight: nexus.implicitHeight
 
-            minimumSize.width: contentItem.Tokens.sizes.nexus.minWidth
-            minimumSize.height: contentItem.Tokens.sizes.nexus.minHeight
+            minimumSize.width: Math.min(contentItem.Tokens.sizes.nexus.minWidth, Math.max(1, Math.floor((screen?.width ?? contentItem.Tokens.sizes.nexus.minWidth) * 0.9)))
+            minimumSize.height: Math.min(contentItem.Tokens.sizes.nexus.minHeight, Math.max(1, Math.floor((screen?.height ?? contentItem.Tokens.sizes.nexus.minHeight) * 0.9)))
 
             contentItem.Config.screen: screen.name
             contentItem.Tokens.screen: screen.name

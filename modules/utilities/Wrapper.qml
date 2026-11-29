@@ -27,13 +27,21 @@ Item {
     readonly property bool shouldBeActive: screenState.sidebar || (screenState.utilities && Config.utilities.enabled && !(screenState.session && Config.session.enabled))
     readonly property real totalPadding: content.anchors.margins + CUtils.clamp(content.anchors.margins - Config.border.thickness, 0, content.anchors.margins)
     readonly property real nonAnimHeight: ((content.item as Content)?.nonAnimHeight ?? 0) + totalPadding
+    readonly property real resolvedWidth: computePanelWidth(Tokens.sizes.utilities.width, parent?.width ?? (QsWindow.window?.width ?? 0))
     property real offsetScale: shouldBeActive ? 0 : 1
     property real sidebarLerp
+
+    function computePanelWidth(preferredWidth: real, availableWidth: real): real {
+        const pref = Math.max(1, preferredWidth);
+        if (availableWidth <= 0)
+            return pref;
+        return Math.max(1, Math.min(pref, Math.floor(availableWidth * 0.7)));
+    }
 
     visible: offsetScale < 1
     anchors.bottomMargin: (-implicitHeight - 5) * offsetScale
     implicitHeight: content.implicitHeight + totalPadding
-    implicitWidth: sidebar.width * (1 - sidebar.offsetScale) * horizontalStretch * sidebarLerp + Tokens.sizes.utilities.width * (1 - sidebarLerp)
+    implicitWidth: sidebar.width * (1 - sidebar.offsetScale) * horizontalStretch * sidebarLerp + resolvedWidth * (1 - sidebarLerp)
     opacity: 1 - offsetScale
 
     states: State {
@@ -81,7 +89,7 @@ Item {
         active: root.shouldBeActive || root.visible
 
         sourceComponent: Content {
-            implicitWidth: root.implicitWidth - root.totalPadding
+            implicitWidth: Math.max(1, root.implicitWidth - root.totalPadding)
             props: root.props
             screenState: root.screenState
             popouts: root.popouts

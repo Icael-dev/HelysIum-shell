@@ -15,6 +15,7 @@ Item {
     required property ScreenState screenState
     required property var panels
     required property real maxHeight
+    property real maxWidth: 0
 
     readonly property int padding: Tokens.padding.large
     readonly property int rounding: Tokens.rounding.extraLarge
@@ -38,7 +39,8 @@ Item {
             content: root
             screenState: root.screenState
             panels: root.panels
-            maxHeight: root.maxHeight - search.implicitHeight - root.padding * 3
+            maxHeight: Math.max(1, root.maxHeight - search.implicitHeight - root.padding * 3)
+            maxWidth: root.maxWidth > 0 ? Math.max(1, root.maxWidth - root.padding * 2) : 0
             search: search
             padding: root.padding
             rounding: root.rounding

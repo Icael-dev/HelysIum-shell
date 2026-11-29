@@ -11,8 +11,16 @@ Item {
     id: root
 
     required property ScreenState screenState
+    property real maxWidth: 0
 
-    implicitWidth: Tokens.sizes.dashboard.mediaTabWidth
+    function computeClampedWidth(preferredWidth: real, maxAvailableWidth: real): real {
+        const pref = Math.max(1, preferredWidth);
+        if (maxAvailableWidth <= 0)
+            return pref;
+        return Math.max(1, Math.min(pref, Math.floor(maxAvailableWidth)));
+    }
+
+    implicitWidth: computeClampedWidth(Tokens.sizes.dashboard.mediaTabWidth, maxWidth)
     implicitHeight: Tokens.sizes.dashboard.mediaTabHeight
 
     BackgroundShapes {
@@ -26,7 +34,7 @@ Item {
 
         CoverVisualiser {
             Layout.fillHeight: true
-            implicitWidth: Tokens.sizes.dashboard.mediaSectionWidth
+            implicitWidth: Math.min(Tokens.sizes.dashboard.mediaSectionWidth, Math.max(1, Math.floor(root.width * 0.35)))
         }
 
         Item {

@@ -15,6 +15,7 @@ Item {
     required property ScreenState screenState
     required property var panels
     required property real maxHeight
+    property real maxWidth: 0
     required property SearchBar search
     required property int padding
     required property int rounding
@@ -22,6 +23,13 @@ Item {
     readonly property bool showWallpapers: search.text.startsWith(`${GlobalConfig.launcher.actionPrefix}wallpaper `)
     readonly property var currentList: showWallpapers ? wallpaperList.item : appList.item // Can be either ListView or PathView, so can't type properly
     property string animState: showWallpapers ? "wallpapers" : "apps"
+
+    function computeLauncherWidth(preferredWidth: real, maxAvailableWidth: real): real {
+        const pref = Math.max(1, preferredWidth);
+        if (maxAvailableWidth <= 0)
+            return pref;
+        return Math.max(1, Math.min(pref, Math.floor(maxAvailableWidth)));
+    }
 
     anchors.horizontalCenter: parent.horizontalCenter
     anchors.bottom: parent.bottom
@@ -34,7 +42,7 @@ Item {
             name: "apps"
 
             PropertyChanges {
-                root.implicitWidth: root.Tokens.sizes.launcher.itemWidth
+                root.implicitWidth: root.computeLauncherWidth(root.Tokens.sizes.launcher.itemWidth, root.maxWidth)
                 root.implicitHeight: Math.min(root.maxHeight, appList.implicitHeight > 0 ? appList.implicitHeight : empty.implicitHeight)
                 appList.active: true
             }
@@ -48,8 +56,8 @@ Item {
             name: "wallpapers"
 
             PropertyChanges {
-                root.implicitWidth: Math.max(root.Tokens.sizes.launcher.itemWidth * 1.2, wallpaperList.implicitWidth)
-                root.implicitHeight: root.Tokens.sizes.launcher.wallpaperHeight
+                root.implicitWidth: root.computeLauncherWidth(Math.max(root.Tokens.sizes.launcher.itemWidth * 1.2, wallpaperList.implicitWidth), root.maxWidth)
+                root.implicitHeight: Math.min(root.maxHeight, root.Tokens.sizes.launcher.wallpaperHeight)
                 wallpaperList.active: true
             }
         }

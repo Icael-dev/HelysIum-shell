@@ -11,7 +11,16 @@ import qs.modules.dashboard.performance
 Item {
     id: root
 
-    implicitWidth: placeholder.active ? Tokens.sizes.dashboard.perfPlaceholderWidth : content.implicitWidth
+    property real maxWidth: 0
+
+    function computeClampedWidth(preferredWidth: real, maxAvailableWidth: real): real {
+        const pref = Math.max(1, preferredWidth);
+        if (maxAvailableWidth <= 0)
+            return pref;
+        return Math.max(1, Math.min(pref, Math.floor(maxAvailableWidth)));
+    }
+
+    implicitWidth: computeClampedWidth(placeholder.active ? Tokens.sizes.dashboard.perfPlaceholderWidth : content.implicitWidth, maxWidth)
     implicitHeight: placeholder.active ? placeholder.implicitHeight + Tokens.padding.extraLarge * 2 : content.implicitHeight
 
     Loader {

@@ -14,6 +14,8 @@ Item {
 
     required property ScreenState screenState
     required property FileDialog facePicker
+    property real maxWidth: 0
+    readonly property real maxPaneWidth: maxWidth > 0 ? Math.max(1, maxWidth - viewWrapper.anchors.margins * 2) : 0
 
     readonly property var dashboardTabs: {
         const allTabs = [
@@ -90,7 +92,7 @@ Item {
 
             flickableDirection: Flickable.HorizontalFlick
 
-            implicitWidth: currentItem?.implicitWidth ?? 0
+            implicitWidth: root.maxPaneWidth > 0 ? Math.min(currentItem?.implicitWidth ?? 0, root.maxPaneWidth) : (currentItem?.implicitWidth ?? 0)
             implicitHeight: currentItem?.implicitHeight ?? 0
 
             contentX: currentItem?.x ?? 0
@@ -171,13 +173,16 @@ Item {
 
                 Media {
                     screenState: root.screenState
+                    maxWidth: root.maxPaneWidth
                 }
             }
 
             Component {
                 id: performanceComponent
 
-                Performance {}
+                Performance {
+                    maxWidth: root.maxPaneWidth
+                }
             }
 
             Component {

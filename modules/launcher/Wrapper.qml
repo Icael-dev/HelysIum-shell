@@ -19,8 +19,9 @@ Item {
         let max = screen.height - Config.border.thickness * 2 + Tokens.padding.extraLarge;
         if (screenState.dashboard)
             max -= panels.dashboard.nonAnimHeight;
-        return max;
+        return Math.max(1, max);
     }
+    readonly property real maxWidth: Math.max(1, Math.floor(screen.width * 0.9))
 
     property real offsetScale: shouldBeActive ? 0 : 1
 
@@ -34,7 +35,7 @@ Item {
     visible: offsetScale < 1
     anchors.bottomMargin: (-implicitHeight - 5) * offsetScale
     implicitHeight: content.implicitHeight
-    implicitWidth: content.implicitWidth || 630 // Hard coded fallback for first open
+    implicitWidth: content.implicitWidth || Math.min(630, maxWidth) // Hard coded fallback for first open
     opacity: 1 - offsetScale
 
     Component.onCompleted: Qt.callLater(() => Apps) // Load apps on init
@@ -55,6 +56,7 @@ Item {
             screenState: root.screenState
             panels: root.panels
             maxHeight: root.maxHeight
+            maxWidth: root.maxWidth
         }
     }
 }

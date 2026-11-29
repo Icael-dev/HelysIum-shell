@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import Quickshell
 import HelysIum
 import HelysIum.Config
 import qs.components
@@ -12,11 +13,19 @@ Item {
     readonly property Props props: Props {}
 
     readonly property bool shouldBeActive: screenState.sidebar && Config.sidebar.enabled
+    readonly property real resolvedWidth: computePanelWidth(Tokens.sizes.sidebar.width, parent?.width ?? (QsWindow.window?.width ?? 0))
     property real offsetScale: shouldBeActive ? 0 : 1
+
+    function computePanelWidth(preferredWidth: real, availableWidth: real): real {
+        const pref = Math.max(1, preferredWidth);
+        if (availableWidth <= 0)
+            return pref;
+        return Math.max(1, Math.min(pref, Math.floor(availableWidth * 0.7)));
+    }
 
     visible: offsetScale < 1
     anchors.rightMargin: (-implicitWidth - 5) * offsetScale
-    implicitWidth: Tokens.sizes.sidebar.width
+    implicitWidth: resolvedWidth
     opacity: 1 - offsetScale
 
     Behavior on offsetScale {
@@ -36,7 +45,7 @@ Item {
         active: root.shouldBeActive || root.visible
 
         sourceComponent: Content {
-            implicitWidth: Tokens.sizes.sidebar.width - content.anchors.leftMargin - content.anchors.margins
+            implicitWidth: Math.max(1, root.implicitWidth - content.anchors.leftMargin - content.anchors.margins)
             props: root.props
             screenState: root.screenState
         }

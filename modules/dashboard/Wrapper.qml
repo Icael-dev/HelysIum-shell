@@ -28,13 +28,14 @@ Item {
     }
 
     readonly property real nonAnimHeight: (content.item as Content)?.nonAnimHeight ?? 0
+    readonly property real maxAvailableWidth: Math.max(1, (parent?.width ?? (QsWindow.window?.width ?? 1920)) - Tokens.padding.large * 2)
     readonly property bool shouldBeActive: screenState.dashboard && Config.dashboard.enabled
     property real offsetScale: shouldBeActive ? 0 : 1
 
     visible: offsetScale < 1
     anchors.topMargin: (-implicitHeight - 5) * offsetScale
     implicitHeight: content.implicitHeight
-    implicitWidth: content.implicitWidth || 854 // Hard coded fallback for first open
+    implicitWidth: content.implicitWidth || Math.min(854, maxAvailableWidth) // Hard coded fallback for first open
     opacity: 1 - offsetScale
 
     Behavior on offsetScale {
@@ -52,6 +53,7 @@ Item {
         sourceComponent: Content {
             screenState: root.screenState
             facePicker: root.facePicker
+            maxWidth: root.maxAvailableWidth
         }
     }
 }

@@ -16,12 +16,34 @@ Item {
 
         onClose: root.close()
     }
+    readonly property var resolvedSize: computeNexusSize(nState.screen?.width ?? 0, nState.screen?.height ?? 0, Tokens.sizes.nexus.heightMult, Tokens.sizes.nexus.ratio)
     property color blobColour: Colours.tPalette.m3surfaceContainerLow
 
     signal close
 
-    implicitWidth: Math.round(implicitHeight * Tokens.sizes.nexus.ratio)
-    implicitHeight: Math.round(nState.screen.height * Tokens.sizes.nexus.heightMult)
+    function computeNexusSize(screenWidth: real, screenHeight: real, heightMult: real, ratio: real): var {
+        const safeW = Math.max(1, screenWidth);
+        const safeH = Math.max(1, screenHeight);
+        const safeRatio = ratio > 0 ? ratio : 16.0 / 9.0;
+        const maxW = Math.max(1, Math.floor(safeW * 0.9));
+        const maxH = Math.max(1, Math.floor(safeH * 0.9));
+
+        let targetH = Math.max(1, Math.min(Math.round(safeH * heightMult), maxH));
+        let targetW = Math.max(1, Math.round(targetH * safeRatio));
+
+        if (targetW > maxW) {
+            targetW = maxW;
+            targetH = Math.max(1, Math.min(Math.round(targetW / safeRatio), maxH));
+        }
+
+        return {
+            width: targetW,
+            height: targetH
+        };
+    }
+
+    implicitWidth: resolvedSize.width
+    implicitHeight: resolvedSize.height
 
     Behavior on blobColour {
         CAnim {}

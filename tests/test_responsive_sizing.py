@@ -1,0 +1,202 @@
+import json
+import re
+import shutil
+import subprocess
+import unittest
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+NEXUS_QML = REPO_ROOT / "modules" / "nexus" / "Nexus.qml"
+WINDOW_FACTORY_QML = REPO_ROOT / "modules" / "nexus" / "WindowFactory.qml"
+DASH_MEDIA_QML = REPO_ROOT / "modules" / "dashboard" / "Media.qml"
+DASH_PERF_QML = REPO_ROOT / "modules" / "dashboard" / "Performance.qml"
+DASH_CONTENT_QML = REPO_ROOT / "modules" / "dashboard" / "Content.qml"
+DASH_WRAPPER_QML = REPO_ROOT / "modules" / "dashboard" / "Wrapper.qml"
+SIDEBAR_WRAPPER_QML = REPO_ROOT / "modules" / "sidebar" / "Wrapper.qml"
+UTILITIES_WRAPPER_QML = REPO_ROOT / "modules" / "utilities" / "Wrapper.qml"
+NOTIFS_CONTENT_QML = REPO_ROOT / "modules" / "notifications" / "Content.qml"
+LAUNCHER_WRAPPER_QML = REPO_ROOT / "modules" / "launcher" / "Wrapper.qml"
+LAUNCHER_CONTENT_QML = REPO_ROOT / "modules" / "launcher" / "Content.qml"
+LAUNCHER_LIST_QML = REPO_ROOT / "modules" / "launcher" / "ContentList.qml"
+
+
+def _extract_qml_function(qml_text: str, name: str) -> str:
+    pattern = re.compile(rf"^    function ({re.escape(name)})\(([^)]*)\)(?::\s*[\w<>]+)?\s*\{{(.*?)^    \}}", re.M | re.S)
+    match = pattern.search(qml_text)
+    if not match:
+        raise AssertionError(f"Function {name} not found")
+    params = re.sub(r":\s*[\w<>]+", "", match.group(2))
+    return f"function {match.group(1)}({params}) {{{match.group(3)}\n}}"
+
+
+class TestResponsiveSizing(unittest.TestCase):
+    def test_nexus_has_no_width_height_binding_loop(self) -> None:
+        nexus = NEXUS_QML.read_text(encoding="utf-8")
+        self.assertIn("implicitWidth: resolvedSize.width", nexus)
+        self.assertIn("implicitHeight: resolvedSize.height", nexus)
+        self.assertNotIn("implicitWidth: Math.round(implicitHeight", nexus)
+
+        wf = WINDOW_FACTORY_QML.read_text(encoding="utf-8")
+        self.assertIn("Math.min(contentItem.Tokens.sizes.nexus.minWidth", wf)
+        self.assertIn("Math.min(contentItem.Tokens.sizes.nexus.minHeight", wf)
+
+    def test_nexus_size_scenarios(self) -> None:
+        if not shutil.which("node"):
+            self.skipTest("node not installed")
+        fn_js = _extract_qml_function(NEXUS_QML.read_text(encoding="utf-8"), "computeNexusSize")
+        script = f"""
+{fn_js}
+const ratio = 16.0 / 9.0;
+const hm = 0.7;
+console.log(JSON.stringify({{
+    hd_1366: computeNexusSize(1366, 768, hm, ratio),
+    fhd_1920: computeNexusSize(1920, 1080, hm, ratio),
+    wuxga_125: computeNexusSize(1920 / 1.25, 1200 / 1.25, hm, ratio),
+    portrait_1080: computeNexusSize(1080, 1920, hm, ratio),
+    narrow_600: computeNexusSize(600, 500, hm, ratio),
+    tiny_320: computeNexusSize(320, 240, hm, ratio),
+    zero_fallback: computeNexusSize(0, 0, hm, ratio),
+}}));
+"""
+        proc = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=False)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        res = json.loads(proc.stdout.strip())
+
+        # Wide reference 1920x1080 preserves exact 1344x756 (16:9)
+        self.assertEqual(res["fhd_1920"], {"width": 1344, "height": 756})
+
+        # 1920x1200 @ 1.25x (1536x960 logical): 1195x672 (16:9), fits within 0.9 * 1536 = 1382
+        self.assertEqual(res["wuxga_125"], {"width": 1195, "height": 672})
+
+        # 1366x768 @ 1x: 956x538 (16:9), fits within 0.9 * 1366 = 1229
+        self.assertEqual(res["hd_1366"], {"width": 956, "height": 538})
+
+        # Portrait 1080x1920: clamped to 0.9 * 1080 = 972 wide (never 2389!), preserves 16:9 -> 972x547
+        self.assertEqual(res["portrait_1080"], {"width": 972, "height": 547})
+
+        # Narrow 600x500: clamped to 540x304, positive and <= 0.9 * screen
+        self.assertEqual(res["narrow_600"], {"width": 540, "height": 304})
+
+        # Tiny 320x240 and zero fallback: strictly positive and bounded
+        for key, (sw, sh) in [
+            ("hd_1366", (1366, 768)),
+            ("fhd_1920", (1920, 1080)),
+            ("wuxga_125", (1536, 960)),
+            ("portrait_1080", (1080, 1920)),
+            ("narrow_600", (600, 500)),
+            ("tiny_320", (320, 240)),
+        ]:
+            w, h = res[key]["width"], res[key]["height"]
+            self.assertGreater(w, 0, key)
+            self.assertGreater(h, 0, key)
+            self.assertLessEqual(w, int(sw * 0.9), key)
+            self.assertLessEqual(h, int(sh * 0.9), key)
+            self.assertAlmostEqual(w / h, 16.0 / 9.0, delta=0.03, msg=key)
+
+        self.assertGreater(res["zero_fallback"]["width"], 0)
+        self.assertGreater(res["zero_fallback"]["height"], 0)
+
+    def test_dashboard_media_and_performance_width_clamping(self) -> None:
+        if not shutil.which("node"):
+            self.skipTest("node not installed")
+        for path in (DASH_MEDIA_QML, DASH_PERF_QML):
+            fn_js = _extract_qml_function(path.read_text(encoding="utf-8"), "computeClampedWidth")
+            script = f"""
+{fn_js}
+console.log(JSON.stringify({{
+    fhd: computeClampedWidth(1000, 1816),
+    wuxga_125: computeClampedWidth(1000, 1432),
+    hd_1366: computeClampedWidth(1000, 1262),
+    portrait_1080: computeClampedWidth(1000, 976),
+    narrow_600: computeClampedWidth(1000, 520),
+    perf_placeholder_narrow: computeClampedWidth(700, 520),
+    unconstrained: computeClampedWidth(1000, 0),
+}}));
+"""
+            proc = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=False)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            res = json.loads(proc.stdout.strip())
+            # Wide screens preserve 1000 verbatim
+            self.assertEqual(res["fhd"], 1000)
+            self.assertEqual(res["wuxga_125"], 1000)
+            self.assertEqual(res["hd_1366"], 1000)
+            self.assertEqual(res["unconstrained"], 1000)
+            # Portrait & narrow screens clamp cleanly to available width
+            self.assertEqual(res["portrait_1080"], 976)
+            self.assertEqual(res["narrow_600"], 520)
+            self.assertEqual(res["perf_placeholder_narrow"], 520)
+
+        wrapper = DASH_WRAPPER_QML.read_text(encoding="utf-8")
+        content = DASH_CONTENT_QML.read_text(encoding="utf-8")
+        self.assertIn("maxWidth: root.maxAvailableWidth", wrapper)
+        self.assertIn("maxWidth: root.maxPaneWidth", content)
+
+    def test_secondary_panels_sidebar_utilities_notifs_width_scenarios(self) -> None:
+        if not shutil.which("node"):
+            self.skipTest("node not installed")
+        for path in (SIDEBAR_WRAPPER_QML, UTILITIES_WRAPPER_QML, NOTIFS_CONTENT_QML):
+            fn_js = _extract_qml_function(path.read_text(encoding="utf-8"), "computePanelWidth")
+            script = f"""
+{fn_js}
+console.log(JSON.stringify({{
+    hd_1366: computePanelWidth(430, 1366),
+    hd_1280: computePanelWidth(430, 1280),
+    fhd_1920: computePanelWidth(430, 1920),
+    wuxga_1536: computePanelWidth(430, 1536),
+    portrait_1080: computePanelWidth(430, 1080),
+    narrow_600: computePanelWidth(430, 600),
+    tiny_320: computePanelWidth(430, 320),
+    zero_fallback: computePanelWidth(430, 0),
+}}));
+"""
+            proc = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=False)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            res = json.loads(proc.stdout.strip())
+            # Preserves 430 on standard and portrait screens >= 615px wide
+            for k in ("hd_1366", "hd_1280", "fhd_1920", "wuxga_1536", "portrait_1080", "zero_fallback"):
+                self.assertEqual(res[k], 430, f"{path.name}:{k}")
+            # Clamps cleanly on narrow/tiny screens without overflow or negative widths
+            self.assertEqual(res["narrow_600"], 420, path.name)
+            self.assertEqual(res["tiny_320"], 224, path.name)
+            self.assertLessEqual(res["narrow_600"], 600)
+            self.assertGreater(res["tiny_320"], 0)
+
+    def test_launcher_width_and_height_guards(self) -> None:
+        wrapper = LAUNCHER_WRAPPER_QML.read_text(encoding="utf-8")
+        content = LAUNCHER_CONTENT_QML.read_text(encoding="utf-8")
+        clist = LAUNCHER_LIST_QML.read_text(encoding="utf-8")
+        self.assertIn("return Math.max(1, max);", wrapper)
+        self.assertIn("maxWidth: root.maxWidth", wrapper)
+        self.assertIn("Math.max(1, root.maxHeight - search.implicitHeight - root.padding * 3)", content)
+        self.assertIn("Math.min(root.maxHeight, root.Tokens.sizes.launcher.wallpaperHeight)", clist)
+
+        if not shutil.which("node"):
+            self.skipTest("node not installed")
+        fn_js = _extract_qml_function(clist, "computeLauncherWidth")
+        script = f"""
+{fn_js}
+const avail = w => Math.max(1, Math.floor(w * 0.9) - 32);
+console.log(JSON.stringify({{
+    apps_1920: computeLauncherWidth(600, avail(1920)),
+    apps_1536: computeLauncherWidth(600, avail(1536)),
+    apps_1366: computeLauncherWidth(600, avail(1366)),
+    apps_1280: computeLauncherWidth(600, avail(1280)),
+    apps_1080: computeLauncherWidth(600, avail(1080)),
+    apps_600: computeLauncherWidth(600, avail(600)),
+    wall_1920: computeLauncherWidth(720, avail(1920)),
+    wall_600: computeLauncherWidth(720, avail(600)),
+}}));
+"""
+        proc = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=False)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        res = json.loads(proc.stdout.strip())
+        for k in ("apps_1920", "apps_1536", "apps_1366", "apps_1280", "apps_1080"):
+            self.assertEqual(res[k], 600, k)
+        self.assertEqual(res["wall_1920"], 720)
+        # On 600x500, avail(600) = 540 - 32 = 508 <= 600 (no overflow!)
+        self.assertEqual(res["apps_600"], 508)
+        self.assertEqual(res["wall_600"], 508)
+
+
+if __name__ == "__main__":
+    unittest.main()

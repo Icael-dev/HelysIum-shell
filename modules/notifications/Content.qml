@@ -21,11 +21,18 @@ Item {
     readonly property int padding: Tokens.padding.large
     readonly property int clampedPadding: CUtils.clamp(padding - Config.border.thickness, 0, padding)
 
+    function computePanelWidth(preferredWidth: real, availableWidth: real): real {
+        const pref = Math.max(1, preferredWidth);
+        if (availableWidth <= 0)
+            return pref;
+        return Math.max(1, Math.min(pref, Math.floor(availableWidth * 0.7)));
+    }
+
     anchors.top: parent.top
     anchors.bottom: parent.bottom
     anchors.right: parent.right
 
-    implicitWidth: Tokens.sizes.notifs.width
+    implicitWidth: computePanelWidth(Tokens.sizes.notifs.width, (QsWindow.window as QsWindow)?.screen?.width ?? parent?.width ?? 0)
     implicitHeight: {
         const count = list.count;
         if (count === 0)
@@ -53,7 +60,7 @@ Item {
                 height = h;
         }
 
-        return Math.min(((QsWindow.window as QsWindow)?.screen?.height ?? 0) + padding - clampedPadding * 2 - Config.border.thickness, height + padding + clampedPadding);
+        return Math.max(0, Math.min(((QsWindow.window as QsWindow)?.screen?.height ?? 0) + padding - clampedPadding * 2 - Config.border.thickness, height + padding + clampedPadding));
     }
 
     ClippingWrapperRectangle {
