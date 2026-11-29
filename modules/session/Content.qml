@@ -25,7 +25,7 @@ Column {
         icon: Config.session.icons.logout
         command: Config.session.commands.logout
 
-        KeyNavigation.down: shutdown
+        KeyNavigation.down: suspend
 
         Component.onCompleted: forceActiveFocus()
 
@@ -40,12 +40,24 @@ Column {
     }
 
     SessionButton {
+        id: suspend
+
+        icon: Config.session.icons.suspend
+        command: Config.session.commands.suspend
+        useDelayedSuspend: true
+        disabled: SessionManager.sleepPending
+
+        KeyNavigation.up: logout
+        KeyNavigation.down: shutdown
+    }
+
+    SessionButton {
         id: shutdown
 
         icon: Config.session.icons.shutdown
         command: Config.session.commands.shutdown
 
-        KeyNavigation.up: logout
+        KeyNavigation.up: suspend
         KeyNavigation.down: hibernate
     }
 
@@ -89,8 +101,13 @@ Column {
         id: button
 
         required property list<string> command
+        property bool useDelayedSuspend: false
 
         function exec(): void {
+            if (useDelayedSuspend) {
+                SessionManager.suspendWithConfiguredDelay(Config.session.suspendHibernateDelayMinutes);
+                return;
+            }
             if (!SessionManager.exec(command))
                 Quickshell.execDetached(command);
         }

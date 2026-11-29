@@ -1,0 +1,18 @@
+[Unit]
+Description=HelysIum transactional suspend-then-hibernate delay helper
+After=dbus.service systemd-logind.service
+
+[Service]
+Type=dbus
+BusName=org.helysium.SleepConfig
+ExecStart=/usr/lib/helysium/helysium-sleep-config
+RuntimeDirectory=systemd/sleep.conf.d
+RuntimeDirectoryPreserve=yes
+ProtectSystem=strict
+ReadWritePaths=-/run/systemd/sleep.conf.d
+ProtectHome=yes
+PrivateTmp=yes
+PrivateNetwork=yes
+NoNewPrivileges=yes
+MemoryDenyWriteExecute=yes
+CapabilityBoundingSet=

@@ -1,0 +1,5 @@
+[D-BUS Service]
+Name=org.helysium.SleepConfig
+Exec=/bin/false
+User=root
+SystemdService=helysium-sleep-config.service

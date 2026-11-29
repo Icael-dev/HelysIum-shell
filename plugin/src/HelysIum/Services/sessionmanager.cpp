@@ -6,7 +6,12 @@
 #include <qdbuspendingcall.h>
 #include <qdbuspendingreply.h>
 #include <qdbusreply.h>
+#include <qdir.h>
+#include <qfile.h>
 #include <qloggingcategory.h>
+#include <qtextstream.h>
+
+#include <algorithm>
 
 #include "core/toaster.hpp"
 #include "util/i18n.hpp"
@@ -28,6 +33,10 @@ const QString k_loginService = u"org.freedesktop.login1"_s;
 const QString k_loginPath = u"/org/freedesktop/login1"_s;
 const QString k_loginIface = u"org.freedesktop.login1.Manager"_s;
 const QString k_sessionIface = u"org.freedesktop.login1.Session"_s;
+
+const QString k_sleepConfigService = u"org.helysium.SleepConfig"_s;
+const QString k_sleepConfigPath = u"/org/helysium/SleepConfig"_s;
+const QString k_sleepConfigIface = u"org.helysium.SleepConfig"_s;
 
 } // namespace
 
@@ -97,8 +106,106 @@ void SessionManager::logout() {
     callSession(u"Terminate"_s);
 }
 
+int SessionManager::normalizeSuspendHibernateDelay(int delayMinutes) {
+    if (delayMinutes <= 0)
+        return 0;
+    return std::clamp(delayMinutes, 5, 240);
+}
+
+void SessionManager::setSleepPending(bool pending) {
+    if (m_sleepPending == pending)
+        return;
+    m_sleepPending = pending;
+    emit sleepPendingChanged();
+}
+
 void SessionManager::suspend() {
     callManager(u"Suspend"_s);
+}
+
+void SessionManager::suspendWithConfiguredDelay(int delayMinutes) {
+    if (m_sleepPending)
+        return;
+
+    const int normalized = normalizeSuspendHibernateDelay(delayMinutes);
+    if (normalized == 0) {
+        // Delayed hibernation disabled: invoke login1.Suspend directly without privileged helper.
+        suspend();
+        return;
+    }
+
+    auto bus = getSystemBus();
+    if (!bus) {
+        Toaster::instance()->toast(mark(u"Suspend failed"_s),
+            mark(u"Could not connect to system D-Bus. Retry or disable delayed hibernation."_s), u"error"_s,
+            Toast::Type::Error);
+        return;
+    }
+
+    setSleepPending(true);
+
+    auto msg = QDBusMessage::createMethodCall(
+        k_sleepConfigService, k_sleepConfigPath, k_sleepConfigIface, u"SuspendWithHibernateDelay"_s);
+    msg.setArguments({ static_cast<quint32>(normalized) });
+
+    const auto* watcher = new QDBusPendingCallWatcher(bus->asyncCall(msg), this);
+    connect(watcher, &QDBusPendingCallWatcher::finished, this, [this](QDBusPendingCallWatcher* self) {
+        const QDBusPendingReply<> reply = *self;
+        if (reply.isError()) {
+            setSleepPending(false);
+            const QString errName = reply.error().name();
+            const QString errMsg = reply.error().message();
+            qCWarning(lcSessionManager) << "SuspendWithHibernateDelay failed:" << errName << errMsg;
+
+            // Never silently fall back to plain suspend when delayed hibernation was requested.
+            if (errName == u"org.helysium.SleepConfig.Error.Unauthorized"_s) {
+                Toaster::instance()->toast(mark(u"Suspend refused"_s),
+                    mark(u"Authorization denied by Polkit. Retry from an active local session."_s), u"lock"_s,
+                    Toast::Type::Error);
+            } else if (errName == u"org.helysium.SleepConfig.Error.Inhibited"_s) {
+                Toaster::instance()->toast(mark(u"Suspend blocked"_s),
+                    mark(u"Another application is currently inhibiting sleep. Close it and retry."_s), u"warning"_s,
+                    Toast::Type::Warning);
+            } else if (errName == u"org.helysium.SleepConfig.Error.HibernateUnavailable"_s) {
+                Toaster::instance()->toast(mark(u"Delayed hibernation unavailable"_s),
+                    mark(u"Hibernation is not configured on this system. Disable the delay in Settings or configure swap."_s),
+                    u"warning"_s, Toast::Type::Warning);
+            } else if (errName == u"org.helysium.SleepConfig.Error.Busy"_s) {
+                Toaster::instance()->toast(mark(u"Suspend busy"_s),
+                    mark(u"A sleep transition is already in progress."_s), u"warning"_s, Toast::Type::Warning);
+            } else {
+                Toaster::instance()->toast(mark(u"Suspend failed"_s),
+                    mark(u"Delayed hibernation helper failed. Retry or disable delayed hibernation in Settings."_s),
+                    u"error"_s, Toast::Type::Error);
+            }
+        }
+        self->deleteLater();
+    });
+    // NOLINTNEXTLINE(clang-analyzer-cplusplus.NewDeleteLeaks) watcher is parented and self-deletes
+}
+
+QString SessionManager::detectAdminSleepOverride() const {
+    const QDir dir(u"/etc/systemd/sleep.conf.d"_s);
+    if (!dir.exists())
+        return {};
+
+    QStringList entries = dir.entryList({ u"*.conf"_s }, QDir::Files | QDir::Readable, QDir::Name);
+    for (const QString& name : entries) {
+        if (name < u"50-helysium.conf"_s)
+            continue;
+        QFile f(dir.filePath(name));
+        if (!f.open(QIODevice::ReadOnly | QIODevice::Text))
+            continue;
+        QTextStream in(&f);
+        while (!in.atEnd()) {
+            const QString line = in.readLine().trimmed();
+            if (line.startsWith(u'#') || line.startsWith(u';'))
+                continue;
+            if (line.startsWith(u"HibernateDelaySec="_s))
+                return name;
+        }
+    }
+    return {};
 }
 
 void SessionManager::suspendThenHibernate() {
@@ -192,6 +299,7 @@ void SessionManager::handlePrepareForSleep(bool sleep) {
     if (sleep) {
         emit aboutToSleep();
     } else {
+        setSleepPending(false);
         emit resumed();
     }
 }

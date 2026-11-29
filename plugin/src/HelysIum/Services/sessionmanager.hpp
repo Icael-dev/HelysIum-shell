@@ -15,20 +15,29 @@ class SessionManager : public QObject {
     Q_OBJECT
     QML_ELEMENT
     QML_SINGLETON
+    Q_PROPERTY(bool sleepPending READ sleepPending NOTIFY sleepPendingChanged)
 
 public:
     explicit SessionManager(QObject* parent = nullptr);
 
+    [[nodiscard]] bool sleepPending() const {
+        return m_sleepPending;
+    }
+
     Q_INVOKABLE void logout();
     Q_INVOKABLE void suspend();
+    Q_INVOKABLE void suspendWithConfiguredDelay(int delayMinutes);
     Q_INVOKABLE void suspendThenHibernate();
     Q_INVOKABLE void hibernate();
     Q_INVOKABLE void poweroff();
     Q_INVOKABLE void reboot();
 
     Q_INVOKABLE bool exec(const QStringList& command);
+    Q_INVOKABLE [[nodiscard]] QString detectAdminSleepOverride() const;
+    Q_INVOKABLE [[nodiscard]] static int normalizeSuspendHibernateDelay(int delayMinutes);
 
 signals:
+    void sleepPendingChanged();
     void aboutToSleep();
     void resumed();
     void lockRequested();
@@ -42,11 +51,13 @@ private slots:
 private:
     [[nodiscard]] static std::optional<QDBusConnection> getSystemBus();
     [[nodiscard]] static bool queryHibernateAvailable();
+    void setSleepPending(bool pending);
     void call(const QString& path, const QString& iface, const QString& method, const QVariantList& args = {});
     void callManager(const QString& method);
     void callSession(const QString& method);
 
     QString m_sessionPath;
+    bool m_sleepPending = false;
 };
 
 } // namespace helysium::shell::services

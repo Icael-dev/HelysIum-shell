@@ -4,7 +4,7 @@
 # installing helysium-cli (bootstrap step 1).
 
 pkgname=helysium-shell
-pkgver=0.1.5
+pkgver=0.1.6
 pkgrel=1
 pkgdesc='Quickshell-based desktop shell for HelysIum'
 arch=('x86_64')
@@ -99,4 +99,8 @@ package() {
 
     install -Dm755 "${_src}/packaging/arch/helysium-shell-post-upgrade" "${pkgdir}/usr/lib/helysium/helysium-shell-post-upgrade"
     install -Dm644 "${_src}/packaging/arch/helysium-shell-update.hook" "${pkgdir}/usr/share/libalpm/hooks/helysium-shell-update.hook"
+    install -Dm644 "${_src}/packaging/arch/org.helysium.SleepConfig.service" "${pkgdir}/usr/share/dbus-1/system-services/org.helysium.SleepConfig.service"
+    install -Dm644 "${_src}/packaging/arch/org.helysium.SleepConfig.conf" "${pkgdir}/usr/share/dbus-1/system.d/org.helysium.SleepConfig.conf"
+    install -Dm644 "${_src}/packaging/arch/helysium-sleep-config.service" "${pkgdir}/usr/lib/systemd/system/helysium-sleep-config.service"
+    install -Dm644 "${_src}/packaging/arch/org.helysium.shell.sleep-delay.policy" "${pkgdir}/usr/share/polkit-1/actions/org.helysium.shell.sleep-delay.policy"
 }

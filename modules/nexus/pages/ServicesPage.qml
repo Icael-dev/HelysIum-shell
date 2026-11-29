@@ -43,6 +43,43 @@ PageBase {
         }
     ]
 
+    readonly property list<int> sleepDelayPresets: [0, 5, 10, 15, 20, 30, 45, 60]
+    readonly property string adminSleepOverride: SessionManager.detectAdminSleepOverride()
+    readonly property list<MenuItem> sleepDelayItems: [
+        MenuItem {
+            text: Tr.tr("Disabled (suspend only)")
+        },
+        MenuItem {
+            text: Tr.tr("5 minutes")
+        },
+        MenuItem {
+            text: Tr.tr("10 minutes")
+        },
+        MenuItem {
+            text: Tr.tr("15 minutes")
+        },
+        MenuItem {
+            text: Tr.tr("20 minutes")
+        },
+        MenuItem {
+            text: Tr.tr("30 minutes")
+        },
+        MenuItem {
+            text: Tr.tr("45 minutes")
+        },
+        MenuItem {
+            text: Tr.tr("60 minutes")
+        },
+        MenuItem {
+            text: Tr.tr("Custom")
+        }
+    ]
+
+    function sleepDelayPresetIndex(minutes: int): int {
+        const idx = sleepDelayPresets.indexOf(minutes);
+        return idx >= 0 ? idx : sleepDelayPresets.length;
+    }
+
     title: Tr.tr("Services")
 
     ColumnLayout {
@@ -214,6 +251,47 @@ PageBase {
             menuItems: root.gpuItems
             active: root.gpuItems[GlobalConfig.services.gpuType]
             onSelected: item => GlobalConfig.services.gpuType = root.gpuItems.indexOf(item)
+        }
+
+        // Power & sleep
+        SectionHeader {
+            text: Tr.tr("Power & sleep")
+        }
+
+        SelectRow {
+            first: true
+            last: GlobalConfig.session.suspendHibernateDelayMinutes <= 0 && !root.adminSleepOverride
+            label: Tr.tr("Suspend then hibernate delay")
+            subtext: Tr.tr("Applies to system sleep: hibernate automatically after this delay")
+            menuOnTop: true
+            menuItems: root.sleepDelayItems
+            active: root.sleepDelayItems[root.sleepDelayPresetIndex(GlobalConfig.session.suspendHibernateDelayMinutes)]
+            onSelected: item => {
+                const idx = root.sleepDelayItems.indexOf(item);
+                if (idx >= 0 && idx < root.sleepDelayPresets.length)
+                    GlobalConfig.session.suspendHibernateDelayMinutes = root.sleepDelayPresets[idx];
+                else if (GlobalConfig.session.suspendHibernateDelayMinutes <= 0)
+                    GlobalConfig.session.suspendHibernateDelayMinutes = 15;
+            }
+        }
+
+        StepperRow {
+            visible: GlobalConfig.session.suspendHibernateDelayMinutes > 0
+            last: !root.adminSleepOverride
+            label: Tr.tr("Custom hibernation delay")
+            subtext: Tr.tr("Delay before hibernating during system sleep (minutes, 5–240)")
+            value: SessionManager.normalizeSuspendHibernateDelay(GlobalConfig.session.suspendHibernateDelayMinutes)
+            from: 5
+            to: 240
+            stepSize: 1
+            onMoved: v => GlobalConfig.session.suspendHibernateDelayMinutes = SessionManager.normalizeSuspendHibernateDelay(Math.round(v))
+        }
+
+        InfoRow {
+            visible: root.adminSleepOverride !== ""
+            last: true
+            label: Tr.tr("System override detected")
+            value: `/etc/systemd/sleep.conf.d/${root.adminSleepOverride}`
         }
     }
 }
