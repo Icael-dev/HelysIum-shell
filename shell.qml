@@ -56,4 +56,5 @@ ShellRoot {
     IdleMonitors {
         lock: lock
     }
+    UpdateMonitor {}
 }

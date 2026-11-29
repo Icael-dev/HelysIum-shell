@@ -1,0 +1,9 @@
+[Trigger]
+Operation = Upgrade
+Type = Package
+Target = helysium-shell
+
+[Action]
+Description = Recording HelysIum-shell update marker...
+When = PostTransaction
+Exec = /usr/lib/helysium/helysium-shell-post-upgrade

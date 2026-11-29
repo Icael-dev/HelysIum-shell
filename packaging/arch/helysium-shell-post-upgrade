@@ -1,0 +1,35 @@
+#!/bin/sh
+set -eu
+
+# Non-graphical PostTransaction helper for helysium-shell upgrades.
+# Writes a world-readable update marker under /run/helysium-shell/update-marker
+# so an already-running user session of HelysIum-shell can notify the user to
+# restart cleanly. Never launches Quickshell, D-Bus, or any GUI as root.
+
+MARKER_DIR="${HELYSIUM_UPDATE_MARKER_DIR:-/run/helysium-shell}"
+VERSION_BIN="${HELYSIUM_VERSION_BIN:-/usr/lib/helysium/version}"
+
+if [ -L "$MARKER_DIR" ]; then
+    exit 0
+fi
+
+install -d -m 0755 "$MARKER_DIR"
+
+VERSION="unknown"
+if [ -x "$VERSION_BIN" ]; then
+    RAW_VER="$("$VERSION_BIN" 2>/dev/null | head -n 1 || true)"
+    # Extract semantic version token if output is e.g. "HelysIum-shell 0.1.3 (...)" or "0.1.3"
+    PARSED_VER="$(printf '%s\n' "$RAW_VER" | sed -nE 's/.*([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' | head -n 1)"
+    if [ -n "$PARSED_VER" ]; then
+        VERSION="$PARSED_VER"
+    fi
+fi
+
+TIMESTAMP="$(date +%s)"
+TMP_FILE="$(mktemp "${MARKER_DIR}/.update-marker.XXXXXX")"
+trap 'rm -f -- "$TMP_FILE"' EXIT INT TERM HUP
+
+printf '{"version":"%s","timestamp":%s}\n' "$VERSION" "$TIMESTAMP" > "$TMP_FILE"
+chmod 0644 "$TMP_FILE"
+mv -f -- "$TMP_FILE" "${MARKER_DIR}/update-marker"
+trap - EXIT INT TERM HUP

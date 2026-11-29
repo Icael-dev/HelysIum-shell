@@ -4,7 +4,7 @@
 # installing helysium-cli (bootstrap step 1).
 
 pkgname=helysium-shell
-pkgver=0.1.2
+pkgver=0.1.3
 pkgrel=1
 pkgdesc='Quickshell-based desktop shell for HelysIum'
 arch=('x86_64')
@@ -96,4 +96,7 @@ package() {
     if [[ -f "${_src}/NOTICE" ]]; then
         install -Dm644 "${_src}/NOTICE" "${pkgdir}/usr/share/licenses/${pkgname}/NOTICE"
     fi
+
+    install -Dm755 "${_src}/packaging/arch/helysium-shell-post-upgrade" "${pkgdir}/usr/lib/helysium/helysium-shell-post-upgrade"
+    install -Dm644 "${_src}/packaging/arch/helysium-shell-update.hook" "${pkgdir}/usr/share/libalpm/hooks/helysium-shell-update.hook"
 }

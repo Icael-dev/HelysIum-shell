@@ -354,4 +354,53 @@ if (( rc != 0 )); then
 fi
 
 info "HelysIum-shell has been built and installed successfully."
-info "Run 'helysium --version' or 'helysium shell -d' to verify your installation."
+
+# --- Step F: Clean post-update restart of an already-running HelysIum-shell ---
+
+post_install_restart_shell() {
+    # Never attempt graphical actions as root.
+    if [[ "${EUID:-$(id -u)}" -eq 0 || "${HELYSIUM_TEST_EUID:-}" == "0" ]]; then
+        info "Running as root; restart HelysIum-shell manually from your user session with 'helysium shell -r -d'."
+        return 0
+    fi
+
+    # Never attempt to launch or restart Quickshell over SSH or without an active Wayland/Hyprland session.
+    if [[ -n "${SSH_CONNECTION:-}" || -n "${SSH_TTY:-}" || ( -z "${WAYLAND_DISPLAY:-}" && -z "${HYPRLAND_INSTANCE_SIGNATURE:-}" ) ]]; then
+        info "No active local graphical session detected (TTY/SSH). If HelysIum-shell is running elsewhere, restart it from your graphical session with 'helysium shell -r -d'."
+        return 0
+    fi
+
+    if ! command -v qs >/dev/null 2>&1 || ! command -v helysium >/dev/null 2>&1; then
+        info "Run 'helysium --version' or 'helysium shell -r -d' to verify or restart your installation."
+        return 0
+    fi
+
+    local qs_out="" qs_rc=0
+    qs_out="$(qs -c helysium list -j 2>/dev/null)" || qs_rc=$?
+    if (( qs_rc != 0 )); then
+        warn "Could not inspect running HelysIum-shell instances (exit code ${qs_rc}). If HelysIum-shell is active, restart it manually with 'helysium shell -r -d'."
+        return 0
+    fi
+
+    # Trim leading/trailing whitespace.
+    qs_out="${qs_out#"${qs_out%%[![:space:]]*}"}"
+    qs_out="${qs_out%"${qs_out##*[![:space:]]}"}"
+
+    if [[ -z "$qs_out" || "$qs_out" == "[]" || "$qs_out" == "No running instances"* || "$qs_out" != *'"pid"'* ]]; then
+        info "No active HelysIum-shell instance detected; not starting automatically."
+        info "Run 'helysium --version' or 'helysium shell -d' when you want to start HelysIum-shell."
+        return 0
+    fi
+
+    info "Active HelysIum-shell instance detected. Restarting cleanly with 'helysium shell -r -d'..."
+    local restart_rc=0
+    helysium shell -r -d || restart_rc=$?
+    if (( restart_rc != 0 )); then
+        warn "Failed to restart HelysIum-shell automatically (exit code ${restart_rc}). Run 'helysium shell -r -d' manually."
+        return 0
+    fi
+
+    info "HelysIum-shell restarted cleanly."
+}
+
+post_install_restart_shell
