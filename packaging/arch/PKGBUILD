@@ -102,5 +102,6 @@ package() {
     install -Dm644 "${_src}/packaging/arch/org.helysium.SleepConfig.service" "${pkgdir}/usr/share/dbus-1/system-services/org.helysium.SleepConfig.service"
     install -Dm644 "${_src}/packaging/arch/org.helysium.SleepConfig.conf" "${pkgdir}/usr/share/dbus-1/system.d/org.helysium.SleepConfig.conf"
     install -Dm644 "${_src}/packaging/arch/helysium-sleep-config.service" "${pkgdir}/usr/lib/systemd/system/helysium-sleep-config.service"
+    install -Dm644 "${_src}/packaging/arch/helysium-sleep-config.tmpfiles" "${pkgdir}/usr/lib/tmpfiles.d/helysium-sleep-config.conf"
     install -Dm644 "${_src}/packaging/arch/org.helysium.shell.sleep-delay.policy" "${pkgdir}/usr/share/polkit-1/actions/org.helysium.shell.sleep-delay.policy"
 }

@@ -5,6 +5,7 @@
 #include <qqmlintegration.h>
 #include <qstring.h>
 #include <qstringlist.h>
+#include <qtimer.h>
 #include <qvariant.h>
 
 #include <optional>
@@ -47,8 +48,11 @@ private slots:
     void handlePrepareForSleep(bool sleep);
     void handleLockRequested();
     void handleUnlockRequested();
+    void handleSleepPendingTimeout();
 
 private:
+    static constexpr int kSleepPendingGuardMs = 25000;
+
     [[nodiscard]] static std::optional<QDBusConnection> getSystemBus();
     [[nodiscard]] static bool queryHibernateAvailable();
     void setSleepPending(bool pending);
@@ -57,7 +61,10 @@ private:
     void callSession(const QString& method);
 
     QString m_sessionPath;
+    QTimer m_sleepPendingGuard;
+    quint64 m_sleepRequestSeq = 0;
     bool m_sleepPending = false;
+    bool m_inSleepCycle = false;
 };
 
 } // namespace helysium::shell::services

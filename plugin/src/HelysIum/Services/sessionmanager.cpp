@@ -42,6 +42,9 @@ const QString k_sleepConfigIface = u"org.helysium.SleepConfig"_s;
 
 SessionManager::SessionManager(QObject* parent)
     : QObject(parent) {
+    m_sleepPendingGuard.setSingleShot(true);
+    connect(&m_sleepPendingGuard, &QTimer::timeout, this, &SessionManager::handleSleepPendingTimeout);
+
     auto bus = getSystemBus();
     if (!bus)
         return;
@@ -142,16 +145,20 @@ void SessionManager::suspendWithConfiguredDelay(int delayMinutes) {
         return;
     }
 
+    const quint64 reqSeq = ++m_sleepRequestSeq;
+    m_inSleepCycle = false;
     setSleepPending(true);
+    m_sleepPendingGuard.start(kSleepPendingGuardMs);
 
     auto msg = QDBusMessage::createMethodCall(
         k_sleepConfigService, k_sleepConfigPath, k_sleepConfigIface, u"SuspendWithHibernateDelay"_s);
     msg.setArguments({ static_cast<quint32>(normalized) });
 
     const auto* watcher = new QDBusPendingCallWatcher(bus->asyncCall(msg), this);
-    connect(watcher, &QDBusPendingCallWatcher::finished, this, [this](QDBusPendingCallWatcher* self) {
+    connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, reqSeq](QDBusPendingCallWatcher* self) {
         const QDBusPendingReply<> reply = *self;
-        if (reply.isError()) {
+        if (reqSeq == m_sleepRequestSeq && reply.isError() && !m_inSleepCycle) {
+            m_sleepPendingGuard.stop();
             setSleepPending(false);
             const QString errName = reply.error().name();
             const QString errMsg = reply.error().message();
@@ -295,10 +302,19 @@ void SessionManager::callSession(const QString& method) {
     call(m_sessionPath, k_sessionIface, method);
 }
 
+void SessionManager::handleSleepPendingTimeout() {
+    if (!m_inSleepCycle)
+        setSleepPending(false);
+}
+
 void SessionManager::handlePrepareForSleep(bool sleep) {
     if (sleep) {
+        m_inSleepCycle = true;
+        m_sleepPendingGuard.stop();
         emit aboutToSleep();
     } else {
+        m_inSleepCycle = false;
+        m_sleepPendingGuard.stop();
         setSleepPending(false);
         emit resumed();
     }

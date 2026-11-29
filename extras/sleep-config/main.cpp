@@ -12,11 +12,14 @@
 #include <qset.h>
 #include <qtimer.h>
 
+#include <algorithm>
 #include <iostream>
+#include <limits>
 
 using Qt::StringLiterals::operator""_s;
 using helysium::sleepconfig::CallResult;
 using helysium::sleepconfig::SleepConfigController;
+using helysium::sleepconfig::SleepTargetState;
 using helysium::sleepconfig::State;
 using helysium::sleepconfig::SystemBackend;
 
@@ -111,13 +114,15 @@ public:
     explicit RealDbusBackend(QDBusConnection bus)
         : m_bus(std::move(bus)) {}
 
-    bool isSleepTargetInactive() override {
+    SleepTargetState querySleepTargetState() override {
         auto getUnit = QDBusMessage::createMethodCall(kSystemdService, kSystemdPath, kSystemdIface, u"GetUnit"_s);
         getUnit.setArguments({ u"sleep.target"_s });
         const QDBusReply<QDBusObjectPath> unitReply = m_bus.call(getUnit);
         if (!unitReply.isValid()) {
-            // If sleep.target is not loaded at all, it is inactive.
-            return unitReply.error().name() == u"org.freedesktop.systemd1.NoSuchUnit"_s;
+            // If sleep.target is not loaded at all, it is inactive; any other D-Bus error is Unknown.
+            return unitReply.error().name() == u"org.freedesktop.systemd1.NoSuchUnit"_s
+                ? SleepTargetState::Inactive
+                : SleepTargetState::Unknown;
         }
 
         auto propMsg = QDBusMessage::createMethodCall(
@@ -125,9 +130,11 @@ public:
         propMsg.setArguments({ kSystemdUnitIface, u"ActiveState"_s });
         const QDBusReply<QDBusVariant> stateReply = m_bus.call(propMsg);
         if (!stateReply.isValid())
-            return false;
+            return SleepTargetState::Unknown;
 
-        return stateReply.value().variant().toString() == u"inactive"_s;
+        return stateReply.value().variant().toString() == u"inactive"_s
+            ? SleepTargetState::Inactive
+            : SleepTargetState::Active;
     }
 
     bool checkPolkitAuthorization(const QString& sender, const QString& actionId) override {
@@ -152,11 +159,11 @@ public:
         return reply.value().isAuthorized;
     }
 
-    int countDistinctActiveSessionUids() override {
+    std::optional<int> countDistinctActiveSessionUids() override {
         auto msg = QDBusMessage::createMethodCall(kLoginService, kLoginPath, kLoginIface, u"ListSessions"_s);
         const QDBusReply<QList<LoginSessionInfo>> reply = m_bus.call(msg);
         if (!reply.isValid())
-            return 1;
+            return std::nullopt;
 
         QSet<quint32> uids;
         for (const LoginSessionInfo& info : reply.value()) {
@@ -270,7 +277,13 @@ int main(int argc, char* argv[]) {
     SleepConfigController controller(
         backend,
         kDropInDir,
-        [&guardTimer](quint64 timeoutMs) { guardTimer.start(static_cast<int>(timeoutMs)); },
+        [&guardTimer](quint64 timeoutMs) {
+            const quint64 bounded = std::clamp<quint64>(
+                timeoutMs, SleepConfigController::kGuardMarginMs,
+                std::min<quint64>(SleepConfigController::kMaxGuardTimeoutMs,
+                    static_cast<quint64>(std::numeric_limits<int>::max())));
+            guardTimer.start(static_cast<int>(bounded));
+        },
         [&guardTimer]() { guardTimer.stop(); });
 
     controller.recoverOnStartup();
@@ -291,14 +304,16 @@ int main(int argc, char* argv[]) {
     bus.connect(kLoginService, kLoginPath, kLoginIface, u"PrepareForSleep"_s, &adaptor,
         SLOT(handlePrepareForSleep(bool)));
 
-    if (!bus.registerService(kBusName)) {
-        std::cerr << "Failed to register D-Bus service " << kBusName.toStdString() << ": "
-                  << bus.lastError().message().toStdString() << '\n';
+    // Register D-Bus object BEFORE claiming the bus name so queued activation calls never hit UnknownObject.
+    if (!bus.registerObject(kObjectPath, &adaptor, QDBusConnection::ExportScriptableSlots)) {
+        std::cerr << "Failed to register D-Bus object " << kObjectPath.toStdString() << '\n';
         return 1;
     }
 
-    if (!bus.registerObject(kObjectPath, &adaptor, QDBusConnection::ExportScriptableSlots)) {
-        std::cerr << "Failed to register D-Bus object " << kObjectPath.toStdString() << '\n';
+    if (!bus.registerService(kBusName)) {
+        bus.unregisterObject(kObjectPath);
+        std::cerr << "Failed to register D-Bus service " << kBusName.toStdString() << ": "
+                  << bus.lastError().message().toStdString() << '\n';
         return 1;
     }
 

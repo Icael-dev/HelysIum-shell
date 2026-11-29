@@ -4,6 +4,7 @@
 #include <qtypes.h>
 
 #include <functional>
+#include <optional>
 
 namespace helysium::sleepconfig {
 
@@ -11,6 +12,12 @@ enum class State {
     Idle,
     Armed,
     Sleeping,
+};
+
+enum class SleepTargetState {
+    Inactive,
+    Active,
+    Unknown,
 };
 
 struct CallResult {
@@ -31,9 +38,9 @@ class SystemBackend {
 public:
     virtual ~SystemBackend() = default;
 
-    [[nodiscard]] virtual bool isSleepTargetInactive() = 0;
+    [[nodiscard]] virtual SleepTargetState querySleepTargetState() = 0;
     [[nodiscard]] virtual bool checkPolkitAuthorization(const QString& sender, const QString& actionId) = 0;
-    [[nodiscard]] virtual int countDistinctActiveSessionUids() = 0;
+    [[nodiscard]] virtual std::optional<int> countDistinctActiveSessionUids() = 0;
     [[nodiscard]] virtual QString queryCanSuspendThenHibernate() = 0;
     [[nodiscard]] virtual QString queryBlockInhibited() = 0;
     [[nodiscard]] virtual quint64 queryInhibitDelayMaxUSec() = 0;
@@ -45,6 +52,9 @@ public:
     static constexpr quint32 kMinDelayMinutes = 5;
     static constexpr quint32 kMaxDelayMinutes = 240;
     static constexpr quint64 kGuardMarginMs = 15000;
+    static constexpr quint64 kMaxGuardTimeoutMs = 3600000; // 1 hour upper bound (safely below INT_MAX)
+    static constexpr quint64 kUnknownRetryIntervalMs = 15000;
+    static constexpr int kMaxUnknownGuardRetries = 3;
     static constexpr const char* kDropInFileName = "50-helysium.conf";
     static constexpr const char* kManagedHeader = "# Managed by org.helysium.SleepConfig";
 
@@ -78,6 +88,7 @@ public:
     [[nodiscard]] bool hasManagedDropIn() const;
 
     [[nodiscard]] static bool blockInhibitedContainsSleep(const QString& blockInhibited);
+    [[nodiscard]] static quint64 computeGuardTimeoutMs(quint64 inhibitDelayMaxUSec);
 
 private:
     SystemBackend& m_backend;
@@ -85,6 +96,7 @@ private:
     GuardTimerStarter m_startGuard;
     GuardTimerStopper m_stopGuard;
     State m_state = State::Idle;
+    int m_unknownGuardRetries = 0;
 };
 
 } // namespace helysium::sleepconfig

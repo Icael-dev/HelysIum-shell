@@ -119,6 +119,13 @@ bool SleepConfigController::blockInhibitedContainsSleep(const QString& blockInhi
     return false;
 }
 
+quint64 SleepConfigController::computeGuardTimeoutMs(quint64 inhibitDelayMaxUSec) {
+    const quint64 inhibitDelayMs = inhibitDelayMaxUSec / 1000ULL;
+    if (inhibitDelayMs >= kMaxGuardTimeoutMs - kGuardMarginMs)
+        return kMaxGuardTimeoutMs;
+    return inhibitDelayMs + kGuardMarginMs;
+}
+
 bool SleepConfigController::hasManagedDropIn() const {
     QString err;
     const int dirFd = openDirectoryNoFollow(m_dropInDir, false, err);
@@ -228,11 +235,12 @@ bool SleepConfigController::removeManagedDropIn() const {
 }
 
 void SleepConfigController::recoverOnStartup() {
-    if (m_backend.isSleepTargetInactive()) {
+    const SleepTargetState targetState = m_backend.querySleepTargetState();
+    if (targetState == SleepTargetState::Inactive) {
         removeManagedDropIn();
         m_state = State::Idle;
     } else if (hasManagedDropIn()) {
-        // A sleep cycle is already active; do not remove prematurely.
+        // Sleep target is active or undetermined: fail-safe by keeping drop-in until PrepareForSleep(false).
         m_state = State::Sleeping;
     } else {
         m_state = State::Idle;
@@ -249,7 +257,7 @@ CallResult SleepConfigController::suspendWithHibernateDelay(const QString& sende
             u"Delay must be between 5 and 240 minutes"_s);
     }
 
-    if (m_state != State::Idle || !m_backend.isSleepTargetInactive()) {
+    if (m_state != State::Idle || m_backend.querySleepTargetState() != SleepTargetState::Inactive) {
         return CallResult::failure(
             QString::fromLatin1(kErrBusy), u"A sleep transition is already in progress"_s);
     }
@@ -266,7 +274,10 @@ CallResult SleepConfigController::suspendWithHibernateDelay(const QString& sende
             u"Not authorized by Polkit/logind to suspend or hibernate this system"_s);
     }
 
-    if (m_backend.countDistinctActiveSessionUids() > 1) {
+    // Fail-closed: if ListSessions() fails (nullopt) or reports >1 distinct active UID,
+    // enforce the multi-session Polkit actions so they are never bypassed.
+    const std::optional<int> activeUids = m_backend.countDistinctActiveSessionUids();
+    if (!activeUids.has_value() || *activeUids > 1) {
         if (!m_backend.checkPolkitAuthorization(sender, QString::fromLatin1(kActionHibernateMulti))
             || !m_backend.checkPolkitAuthorization(sender, QString::fromLatin1(kActionSuspendMulti))) {
             return CallResult::failure(QString::fromLatin1(kErrUnauthorized),
@@ -305,17 +316,28 @@ CallResult SleepConfigController::suspendWithHibernateDelay(const QString& sende
     }
 
     m_state = State::Armed;
-    const quint64 inhibitDelayMs = m_backend.queryInhibitDelayMaxUSec() / 1000ULL;
+    m_unknownGuardRetries = 0;
+    const quint64 guardTimeoutMs = computeGuardTimeoutMs(m_backend.queryInhibitDelayMaxUSec());
     if (m_startGuard)
-        m_startGuard(inhibitDelayMs + kGuardMarginMs);
+        m_startGuard(guardTimeoutMs);
 
     // flags = 0: strictly respects sleep inhibitors (never passes SD_LOGIND_IGNORE_INHIBITORS).
     const CallResult sleepRes = m_backend.callSuspendThenHibernateWithFlags(0);
     if (!sleepRes.ok) {
-        if (m_stopGuard)
-            m_stopGuard();
-        removeManagedDropIn();
-        m_state = State::Idle;
+        // Check actual sleep.target state before removing the drop-in (e.g. D-Bus NoReply while sleep started).
+        const SleepTargetState postState = m_backend.querySleepTargetState();
+        if (postState == SleepTargetState::Inactive) {
+            if (m_stopGuard)
+                m_stopGuard();
+            removeManagedDropIn();
+            m_state = State::Idle;
+        } else if (postState == SleepTargetState::Active) {
+            if (m_stopGuard)
+                m_stopGuard();
+            m_state = State::Sleeping;
+        }
+        // If postState == Unknown: fail-safe — keep drop-in and remain Armed until PrepareForSleep or guard timeout.
+
         return CallResult::failure(
             sleepRes.errorName.isEmpty() ? QString::fromLatin1(kErrSleepFailed) : sleepRes.errorName,
             sleepRes.errorMessage.isEmpty() ? u"Failed to start suspend-then-hibernate"_s : sleepRes.errorMessage);
@@ -332,6 +354,7 @@ void SleepConfigController::onPrepareForSleep(bool start) {
         if (start) {
             if (m_stopGuard)
                 m_stopGuard();
+            m_unknownGuardRetries = 0;
             m_state = State::Sleeping;
         }
         // PrepareForSleep(false) while Armed belongs to a prior external cycle: ignore.
@@ -340,6 +363,7 @@ void SleepConfigController::onPrepareForSleep(bool start) {
 
     if (m_state == State::Sleeping && !start) {
         removeManagedDropIn();
+        m_unknownGuardRetries = 0;
         m_state = State::Idle;
     }
 }
@@ -347,6 +371,33 @@ void SleepConfigController::onPrepareForSleep(bool start) {
 void SleepConfigController::onGuardTimeout() {
     if (m_state != State::Armed)
         return;
+
+    const SleepTargetState targetState = m_backend.querySleepTargetState();
+    if (targetState == SleepTargetState::Active) {
+        // Sleep actually started: preserve drop-in until PrepareForSleep(false).
+        m_unknownGuardRetries = 0;
+        m_state = State::Sleeping;
+        return;
+    }
+
+    if (targetState == SleepTargetState::Inactive) {
+        m_unknownGuardRetries = 0;
+        removeManagedDropIn();
+        m_state = State::Idle;
+        return;
+    }
+
+    // SleepTargetState::Unknown: do not treat Unknown as proof that sleep did not start.
+    // Re-check a bounded number of times before final cleanup so the controller never stays
+    // stuck in Armed indefinitely and no stale drop-in persists after a failure.
+    if (m_unknownGuardRetries < kMaxUnknownGuardRetries) {
+        ++m_unknownGuardRetries;
+        if (m_startGuard)
+            m_startGuard(kUnknownRetryIntervalMs);
+        return;
+    }
+
+    m_unknownGuardRetries = 0;
     removeManagedDropIn();
     m_state = State::Idle;
 }
