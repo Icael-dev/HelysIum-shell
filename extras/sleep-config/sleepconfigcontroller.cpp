@@ -247,6 +247,46 @@ void SleepConfigController::recoverOnStartup() {
     }
 }
 
+QString SleepConfigController::canSuspendThenHibernate(const QString& sender) {
+    // Strictly read-only availability check: never writes any drop-in, never changes state,
+    // never triggers sleep, and enforces the same Polkit checks on the original D-Bus sender.
+    if (sender.trimmed().isEmpty())
+        return u"no"_s;
+
+    if (!m_backend.checkPolkitAuthorization(sender, QString::fromLatin1(kActionCustom))
+        || !m_backend.checkPolkitAuthorization(sender, QString::fromLatin1(kActionHibernate))
+        || !m_backend.checkPolkitAuthorization(sender, QString::fromLatin1(kActionSuspend))) {
+        return u"no"_s;
+    }
+
+    const std::optional<int> activeUids = m_backend.countDistinctActiveSessionUids();
+    if (!activeUids.has_value() || *activeUids > 1) {
+        if (!m_backend.checkPolkitAuthorization(sender, QString::fromLatin1(kActionHibernateMulti))
+            || !m_backend.checkPolkitAuthorization(sender, QString::fromLatin1(kActionSuspendMulti))) {
+            return u"no"_s;
+        }
+    }
+
+    if (m_state != State::Idle || m_backend.querySleepTargetState() != SleepTargetState::Inactive)
+        return u"busy"_s;
+
+    const QString canStatus = m_backend.queryCanSuspendThenHibernate().trimmed();
+    if (canStatus != u"yes"_s) {
+        if (canStatus == u"na"_s)
+            return u"na"_s;
+        if (canStatus == u"inhibited"_s || canStatus == u"inhibitor-blocked"_s
+            || canStatus == u"challenge-inhibitor-blocked"_s) {
+            return u"inhibited"_s;
+        }
+        return u"no"_s;
+    }
+
+    if (blockInhibitedContainsSleep(m_backend.queryBlockInhibited()))
+        return u"inhibited"_s;
+
+    return u"yes"_s;
+}
+
 CallResult SleepConfigController::suspendWithHibernateDelay(const QString& sender, quint32 delayMinutes) {
     if (sender.trimmed().isEmpty()) {
         return CallResult::failure(QString::fromLatin1(kErrUnauthorized), u"Missing D-Bus sender identity"_s);

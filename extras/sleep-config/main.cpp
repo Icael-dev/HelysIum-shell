@@ -226,6 +226,15 @@ public:
         , m_idleTimer(idleTimer) {}
 
 public slots:
+    Q_SCRIPTABLE QString CanSuspendThenHibernate() {
+        m_idleTimer.stop();
+        const QString sender = message().service();
+        const QString result = m_controller.canSuspendThenHibernate(sender);
+        if (m_controller.state() == State::Idle)
+            m_idleTimer.start(kIdleExitMs);
+        return result;
+    }
+
     Q_SCRIPTABLE void SuspendWithHibernateDelay(quint32 delayMinutes) {
         m_idleTimer.stop();
         const QString sender = message().service();

@@ -350,6 +350,36 @@ int main(int argc, char* argv[]) {
         assert(vfCheck.readAll() == "KEEP");
     }
 
+    // 9. Read-only CanSuspendThenHibernate(): never triggers sleep or writes drop-in, enforces Polkit
+    {
+        MockBackend b;
+        SleepConfigController c(b, baseDir + u"/t9"_s, nullptr, nullptr);
+        assert(c.canSuspendThenHibernate(u":1.42"_s) == u"yes"_s);
+        assert(b.sleepCalls == 0 && !c.hasManagedDropIn() && c.state() == State::Idle);
+
+        b.deniedActions.insert(u"org.helysium.shell.suspend-with-delay"_s);
+        assert(c.canSuspendThenHibernate(u":1.42"_s) == u"no"_s);
+        b.deniedActions.clear();
+
+        b.activeUids = std::nullopt;
+        b.deniedActions.insert(u"org.freedesktop.login1.hibernate-multiple-sessions"_s);
+        assert(c.canSuspendThenHibernate(u":1.42"_s) == u"no"_s);
+        b.activeUids = 1;
+        b.deniedActions.clear();
+
+        b.canStatus = u"na"_s;
+        assert(c.canSuspendThenHibernate(u":1.42"_s) == u"na"_s);
+        b.canStatus = u"yes"_s;
+
+        b.blockInhibited = u"sleep"_s;
+        assert(c.canSuspendThenHibernate(u":1.42"_s) == u"inhibited"_s);
+        b.blockInhibited.clear();
+
+        b.sleepTargetState = SleepTargetState::Active;
+        assert(c.canSuspendThenHibernate(u":1.42"_s) == u"busy"_s);
+        assert(b.sleepCalls == 0 && !c.hasManagedDropIn());
+    }
+
     std::cout << "ALL_CPP_SLEEP_CONFIG_TESTS_OK\n";
     return 0;
 }
@@ -405,17 +435,26 @@ class TestSleepConfigServiceAndIntegration(unittest.TestCase):
         self.assertEqual(defaults.findtext("allow_inactive"), "no")
         self.assertEqual(defaults.findtext("allow_active"), "yes")
 
-        # 2. D-Bus policy XML
+        # 2. D-Bus policy XML (least-privilege: explicit interface + member on every send_destination rule)
         dbus_conf = PACKAGING_DIR / "org.helysium.SleepConfig.conf"
         self.assertTrue(dbus_conf.is_file())
         dbus_root = ET.parse(dbus_conf).getroot()
         self.assertIsNotNone(dbus_root.find(".//policy[@user='root']/allow[@own='org.helysium.SleepConfig']"))
-        self.assertIsNotNone(
-            dbus_root.find(
-                ".//policy[@context='default']/allow[@send_destination='org.helysium.SleepConfig']"
-                "[@send_interface='org.helysium.SleepConfig'][@send_member='SuspendWithHibernateDelay']"
-            )
+        allow_send = dbus_root.findall(".//policy[@context='default']/allow[@send_destination='org.helysium.SleepConfig']")
+        allowed_pairs = {(el.attrib.get("send_interface"), el.attrib.get("send_member")) for el in allow_send}
+        self.assertEqual(
+            allowed_pairs,
+            {
+                ("org.helysium.SleepConfig", "SuspendWithHibernateDelay"),
+                ("org.helysium.SleepConfig", "CanSuspendThenHibernate"),
+                ("org.freedesktop.DBus.Introspectable", "Introspect"),
+                ("org.freedesktop.DBus.Peer", "Ping"),
+            },
         )
+        # Ensure no wildcard send_destination rule without explicit interface & member exists anywhere
+        for el in dbus_root.findall(".//allow[@send_destination]"):
+            self.assertTrue(el.attrib.get("send_interface"), "wildcard send_destination without send_interface forbidden")
+            self.assertTrue(el.attrib.get("send_member"), "wildcard send_destination without send_member forbidden")
 
         # 3. D-Bus activation file
         dbus_svc = (PACKAGING_DIR / "org.helysium.SleepConfig.service").read_text(encoding="utf-8")
@@ -503,11 +542,11 @@ class TestSleepConfigServiceAndIntegration(unittest.TestCase):
         self.assertIn("sleepDelayPresets: [0, 5, 10, 15, 20, 30, 45, 60]", services_qml)
         self.assertIn("SessionManager.detectAdminSleepOverride()", services_qml)
 
-    def test_shell_version_is_0_1_6(self) -> None:
+    def test_shell_version_is_0_1_7(self) -> None:
         version = (REPO_ROOT / "VERSION").read_text(encoding="utf-8").strip()
-        self.assertEqual(version, "0.1.6")
+        self.assertEqual(version, "0.1.7")
         pkgbuild = (PACKAGING_DIR / "PKGBUILD").read_text(encoding="utf-8")
-        self.assertRegex(pkgbuild, re.compile(r"^pkgver=0\.1\.6$", re.M))
+        self.assertRegex(pkgbuild, re.compile(r"^pkgver=0\.1\.7$", re.M))
         self.assertRegex(pkgbuild, re.compile(r"^pkgrel=1$", re.M))
 
 

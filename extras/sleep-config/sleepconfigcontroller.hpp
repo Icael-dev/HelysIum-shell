@@ -74,6 +74,7 @@ public:
 
     void recoverOnStartup();
 
+    [[nodiscard]] QString canSuspendThenHibernate(const QString& sender);
     [[nodiscard]] CallResult suspendWithHibernateDelay(const QString& sender, quint32 delayMinutes);
 
     void onPrepareForSleep(bool start);
