@@ -56,13 +56,22 @@ Item {
         focus = true;
     }
 
+    function computePopoutDimension(preferred: real, screenExtent: real, reservedMargin: real): real {
+        if (preferred <= 0)
+            return 0;
+        if (screenExtent <= 0)
+            return preferred;
+        const maxExtent = Math.max(1, Math.floor(screenExtent - Math.max(0, reservedMargin)));
+        return Math.max(1, Math.min(preferred, maxExtent));
+    }
+
     function close(): void {
         hasCurrent = false;
         detachedMode = "";
     }
 
-    implicitWidth: nonAnimWidth
-    implicitHeight: nonAnimHeight
+    implicitWidth: computePopoutDimension(nonAnimWidth, screen?.width ?? 0, Tokens.sizes.bar.innerWidth + Config.border.thickness * 2)
+    implicitHeight: computePopoutDimension(nonAnimHeight, screen?.height ?? 0, Config.border.thickness * 2)
 
     focus: hasCurrent
     Keys.onEscapePressed: {

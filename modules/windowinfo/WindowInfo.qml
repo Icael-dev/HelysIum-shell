@@ -11,9 +11,25 @@ Item {
 
     required property ShellScreen screen
     required property HyprlandToplevel client
+    readonly property var resolvedSize: computeWindowInfoSize(screen?.width ?? 0, screen?.height ?? 0, Tokens.sizes.winfo.heightMult, child.implicitWidth, Tokens.sizes.winfo.detailsWidth)
 
-    implicitWidth: child.implicitWidth
-    implicitHeight: screen.height * Tokens.sizes.winfo.heightMult
+    function computeWindowInfoSize(screenWidth: real, screenHeight: real, heightMult: real, preferredWidth: real, baseDetailsWidth: real): var {
+        const safeW = Math.max(1, screenWidth);
+        const safeH = Math.max(1, screenHeight);
+        const maxW = Math.max(1, Math.floor(safeW * 0.9));
+        const maxH = Math.max(1, Math.floor(safeH * 0.9));
+        const height = Math.max(1, Math.min(Math.round(safeH * heightMult), maxH));
+        const width = Math.max(1, Math.min(Math.max(1, preferredWidth), maxW));
+        const detailsWidth = Math.max(1, Math.min(baseDetailsWidth, Math.floor(maxW * 0.5)));
+        return {
+            width: width,
+            height: height,
+            detailsWidth: detailsWidth
+        };
+    }
+
+    implicitWidth: resolvedSize.width
+    implicitHeight: resolvedSize.height
 
     RowLayout {
         id: child
@@ -31,7 +47,7 @@ Item {
         ColumnLayout {
             spacing: Tokens.spacing.medium
 
-            Layout.preferredWidth: Tokens.sizes.winfo.detailsWidth
+            Layout.preferredWidth: root.resolvedSize.detailsWidth
             Layout.fillHeight: true
 
             StyledRect {

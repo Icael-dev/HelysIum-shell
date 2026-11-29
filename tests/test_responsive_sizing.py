@@ -27,6 +27,11 @@ LOCK_SURFACE_QML = REPO_ROOT / "modules" / "lock" / "LockSurface.qml"
 LOCK_CONTENT_QML = REPO_ROOT / "modules" / "lock" / "Content.qml"
 LOCK_CENTER_QML = REPO_ROOT / "modules" / "lock" / "Center.qml"
 LOCK_WEATHER_QML = REPO_ROOT / "modules" / "lock" / "WeatherInfo.qml"
+DASH_WEATHER_QML = REPO_ROOT / "modules" / "dashboard" / "WeatherTab.qml"
+WINFO_QML = REPO_ROOT / "modules" / "windowinfo" / "WindowInfo.qml"
+POPOUTS_WRAPPER_QML = REPO_ROOT / "modules" / "bar" / "popouts" / "Wrapper.qml"
+POPOUTS_PASSWORD_QML = REPO_ROOT / "modules" / "bar" / "popouts" / "WirelessPassword.qml"
+SESSION_WRAPPER_QML = REPO_ROOT / "modules" / "session" / "Wrapper.qml"
 
 
 def _extract_qml_function(qml_text: str, name: str) -> str:
@@ -361,6 +366,72 @@ console.log(JSON.stringify(out));
         # Zero fallback: strictly positive
         self.assertGreater(res["zero_fallback"]["width"], 0)
         self.assertGreater(res["zero_fallback"]["contentWidth"], 0)
+
+    def test_weather_tab_windowinfo_popouts_and_session_responsive_scenarios(self) -> None:
+        if not shutil.which("node"):
+            self.skipTest("node not installed")
+        self.assertIn("Math.min(400,", POPOUTS_PASSWORD_QML.read_text(encoding="utf-8"))
+
+        weather_js = _extract_qml_function(DASH_WEATHER_QML.read_text(encoding="utf-8"), "computeClampedWidth")
+        winfo_js = _extract_qml_function(WINFO_QML.read_text(encoding="utf-8"), "computeWindowInfoSize")
+        popout_js = _extract_qml_function(POPOUTS_WRAPPER_QML.read_text(encoding="utf-8"), "computePopoutDimension")
+        session_js = _extract_qml_function(SESSION_WRAPPER_QML.read_text(encoding="utf-8"), "computeSessionHeight")
+
+        script = f"""
+{weather_js}
+{winfo_js}
+{popout_js}
+{session_js}
+console.log(JSON.stringify({{
+    weather_1920: computeClampedWidth(840, 1816),
+    weather_600: computeClampedWidth(840, 520),
+    weather_320: computeClampedWidth(840, 240),
+    winfo_1920: computeWindowInfoSize(1920, 1080, 0.7, 1100, 500),
+    winfo_1080_portrait: computeWindowInfoSize(1080, 1920, 0.7, 1100, 500),
+    winfo_600: computeWindowInfoSize(600, 500, 0.7, 1100, 500),
+    winfo_320: computeWindowInfoSize(320, 240, 0.7, 1100, 500),
+    winfo_zero: computeWindowInfoSize(0, 0, 0.7, 0, 500),
+    popout_w_1920: computePopoutDimension(400, 1920, 60),
+    popout_w_320: computePopoutDimension(400, 320, 60),
+    popout_h_240: computePopoutDimension(400, 240, 20),
+    popout_empty: computePopoutDimension(0, 1920, 60),
+    session_1080: computeSessionHeight(510, 1080),
+    session_500: computeSessionHeight(510, 500),
+    session_240: computeSessionHeight(510, 240),
+    session_zero: computeSessionHeight(510, 0),
+}}));
+"""
+        proc = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=False)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        res = json.loads(proc.stdout.strip())
+
+        # WeatherTab: 840 preserved on wide, clamped on narrow/tiny
+        self.assertEqual(res["weather_1920"], 840)
+        self.assertEqual(res["weather_600"], 520)
+        self.assertEqual(res["weather_320"], 240)
+
+        # WindowInfo: preserved on 1920x1080, clamped on portrait/narrow/tiny, positive on zero
+        self.assertEqual(res["winfo_1920"], {"width": 1100, "height": 756, "detailsWidth": 500})
+        self.assertEqual(res["winfo_1080_portrait"]["width"], 972)
+        self.assertLessEqual(res["winfo_1080_portrait"]["detailsWidth"], 486)
+        self.assertEqual(res["winfo_600"]["width"], 540)
+        self.assertEqual(res["winfo_600"]["detailsWidth"], 270)
+        self.assertEqual(res["winfo_320"]["width"], 288)
+        self.assertEqual(res["winfo_320"]["height"], 168)
+        self.assertGreater(res["winfo_zero"]["width"], 0)
+        self.assertGreater(res["winfo_zero"]["height"], 0)
+
+        # Popouts: preserved on 1920x1080, clamped on 320x240, 0 when closed
+        self.assertEqual(res["popout_w_1920"], 400)
+        self.assertEqual(res["popout_w_320"], 260)
+        self.assertEqual(res["popout_h_240"], 220)
+        self.assertEqual(res["popout_empty"], 0)
+
+        # Session: 510 preserved on 1080p, clamped to 90% on 500p/240p
+        self.assertEqual(res["session_1080"], 510)
+        self.assertEqual(res["session_500"], 450)
+        self.assertEqual(res["session_240"], 216)
+        self.assertEqual(res["session_zero"], 510)
 
 
 if __name__ == "__main__":

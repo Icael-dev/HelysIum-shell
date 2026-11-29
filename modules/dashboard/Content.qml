@@ -188,7 +188,9 @@ Item {
             Component {
                 id: weatherComponent
 
-                WeatherTab {}
+                WeatherTab {
+                    maxWidth: root.maxPaneWidth
+                }
             }
 
             Behavior on contentX {

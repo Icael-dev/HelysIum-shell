@@ -71,7 +71,7 @@ ColumnLayout {
     }
 
     spacing: Tokens.spacing.medium
-    implicitWidth: 400
+    implicitWidth: Math.min(400, Math.max(1, Math.floor(((QsWindow.window as QsWindow)?.screen?.width ?? 400) * 0.85)))
     implicitHeight: content.implicitHeight + Tokens.padding.extraLargeIncreased
     visible: shouldBeVisible || isClosing
     enabled: shouldBeVisible && !isClosing

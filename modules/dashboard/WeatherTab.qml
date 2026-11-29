@@ -9,9 +9,17 @@ import qs.utils
 Item {
     id: root
 
+    property real maxWidth: 0
     readonly property var today: Weather.forecast && Weather.forecast.length > 0 ? Weather.forecast[0] : null
 
-    implicitWidth: layout.implicitWidth > 800 ? layout.implicitWidth : 840
+    function computeClampedWidth(preferredWidth: real, maxAvailableWidth: real): real {
+        const pref = Math.max(1, preferredWidth);
+        if (maxAvailableWidth <= 0)
+            return pref;
+        return Math.max(1, Math.min(pref, Math.floor(maxAvailableWidth)));
+    }
+
+    implicitWidth: computeClampedWidth(layout.implicitWidth > 800 ? layout.implicitWidth : 840, maxWidth)
     implicitHeight: layout.implicitHeight
     Component.onCompleted: Weather.reload()
 

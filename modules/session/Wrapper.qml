@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import Quickshell
 import HelysIum.Config
 import qs.components
 
@@ -15,10 +16,17 @@ Item {
     property real offsetScale: shouldBeActive ? 0 : 1
     property real sidebarOffset: sidebarVisible ? 14 : 0
 
+    function computeSessionHeight(preferredHeight: real, screenHeight: real): real {
+        const pref = Math.max(1, preferredHeight);
+        if (screenHeight <= 0)
+            return pref;
+        return Math.max(1, Math.min(pref, Math.floor(screenHeight * 0.9)));
+    }
+
     visible: offsetScale < 1
     anchors.rightMargin: (-implicitWidth - 5 - sidebarOffset) * offsetScale
     implicitWidth: content.implicitWidth
-    implicitHeight: content.implicitHeight || 510 // Hard coded fallback for first open
+    implicitHeight: computeSessionHeight(content.implicitHeight || 510, (QsWindow.window as QsWindow)?.screen?.height ?? 0) // Hard coded fallback for first open
     opacity: 1 - offsetScale
 
     Behavior on offsetScale {
